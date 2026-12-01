@@ -13,6 +13,7 @@ type MirrorOverlayProps = {
   avatar?: string | null;
   type?: "audio" | "video";
   mutuals?: string[];
+  isIncoming?: boolean;
 };
 
 export default function MirrorOverlay({
@@ -24,9 +25,10 @@ export default function MirrorOverlay({
   avatar,
   type = "video",
   mutuals = [],
+  isIncoming = false,
 }: MirrorOverlayProps) {
   const { callSignal, clearCallSignal, callSdpSignal, clearCallSdpSignal, sendCallSignal } = useWebSocket();
-  const [status, setStatus] = useState("connecting...");
+  const [status, setStatus] = useState(isIncoming ? "incoming call..." : "connecting...");
   const [elapsed, setElapsed] = useState(0);
   const [callId, setCallId] = useState<string | null>(null);
   const [chatId, setChatId] = useState<string | null>(null);
@@ -35,7 +37,7 @@ export default function MirrorOverlay({
   const localStreamRef = useRef<MediaStream | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const pendingCandidatesRef = useRef<RTCIceCandidateInit[]>([]);
-  const isCallerRef = useRef(true);
+  const isCallerRef = useRef(!isIncoming);
 
   const isConnected = status.startsWith("connected");
   const isAudioOnly = type === "audio";
@@ -67,7 +69,7 @@ export default function MirrorOverlay({
       pcRef.current.close();
       pcRef.current = null;
     }
-    setStatus("connecting...");
+    setStatus(isIncoming ? "incoming call..." : "connecting...");
     setElapsed(0);
     setCallId(null);
     setChatId(null);
@@ -315,7 +317,9 @@ export default function MirrorOverlay({
 
         {!isAudioOnly && !isConnected && !status.startsWith("failed") && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/30 pointer-events-none">
-            <p className="text-white font-bold text-lg">{name ? `Calling ${name}...` : "Calling..."}</p>
+            <p className="text-white font-bold text-lg">
+              {isIncoming ? `Incoming call from ${name || "Unknown"}` : name ? `Calling ${name}...` : "Calling..."}
+            </p>
             {username && <p className="text-white/70 text-xs mt-1">@{username}</p>}
             <p className="text-white/70 text-xs mt-1">{status}</p>
           </div>
