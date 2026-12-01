@@ -1,4 +1,3 @@
-//
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -156,7 +155,7 @@ export default function MirrorOverlay({
       },
       body: JSON.stringify({ sdp: answer.sdp }),
     });
-    const sessionData = await res.json();
+    const sessionData = (await res.json()) as { sessionDescription?: RTCSessionDescriptionInit };
     if (sessionData.sessionDescription) {
       await pc.setRemoteDescription(new RTCSessionDescription(sessionData.sessionDescription));
     }
@@ -209,14 +208,14 @@ export default function MirrorOverlay({
       body: JSON.stringify({ target_user_id: receiverId, type }),
     });
 
-    const data = await res.json();
+    const data = (await res.json()) as { success: boolean; callId?: string; chatId?: string; error?: string };
     if (!data.success) {
       setStatus(`failed: ${data.error || "cannot start call"}`);
       return;
     }
 
-    setCallId(data.callId);
-    setChatId(data.chatId);
+    setCallId(data.callId || null);
+    setChatId(data.chatId || null);
     setStatus("ringing...");
   };
 
