@@ -266,9 +266,9 @@ function ChatsContent() {
                         {backToFront.map((m, i) => {
                           const isFront = i === total - 1;
                           // yang belakang geser ke kanan dikit, biar pinggir tipisnya nongol. Depan geser 0.
-                          const shift = isFront ? 0 : (total - 1 - i) * 2;
+                          const shift = isFront ? 0 : (total - 1 - i) * 5;
                           return (
-                            <div key={m.id} className="absolute inset-0 rounded-full bg-gray-200 dark:bg-zinc-800 flex items-center justify-center text-gray-600 dark:text-zinc-400 font-bold overflow-hidden border border-white/60 dark:border-zinc-950/60" style={{ transform: `translateX(${shift}px)`, zIndex: i }}>
+                            <div key={m.id} className="absolute inset-0 rounded-full bg-gray-200 dark:bg-zinc-800 flex items-center justify-center text-gray-600 dark:text-zinc-400 font-bold overflow-hidden border-2 border-white dark:border-zinc-950" style={{ transform: `translateX(${shift}px)`, zIndex: i }}>
                               {m.avatar ? <img src={m.avatar || ""} alt={m.yourname} className="w-full h-full object-cover" /> : m.yourname?.[0]?.toUpperCase()}
                             </div>
                           );
