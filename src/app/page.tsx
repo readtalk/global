@@ -241,7 +241,7 @@ function ChatsContent() {
                       </Link>
                     );
                     }
-                  })}
+                  )}
                 </div>
               )}
               {groupChats.length > 0 && (
@@ -275,7 +275,7 @@ function ChatsContent() {
                     </Link>
                     );
                     }
-                  ))}
+                  )}
                 </div>
               )}
             </>
