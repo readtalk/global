@@ -1,5 +1,4 @@
 "use client";
-
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -250,7 +249,7 @@ function ChatsContent() {
                     {t("groupsLabel")}
                   </div>
                   {groupChats.map((chat) => {
-                    const groupMembers = chat.member_ids.slice(0, 3).map((id) => mutuals.find((u) => u.id === id)).filter(Boolean) as MutualUser[];
+                    const groupMembers = chat.member_ids.filter((id) => id !== currentUserId).slice(0, 3).map((id) => mutuals.find((u) => u.id === id)).filter(Boolean) as MutualUser[];
                     return (
                     <Link key={chat.id} href={`/chats/${chat.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 dark:hover:bg-zinc-900 transition-colors border-b border-gray-100 dark:border-zinc-800/50 last:border-0">
                       <div className="relative w-12 h-12 shrink-0">
@@ -261,7 +260,7 @@ function ChatsContent() {
                         ) : (
                           <>
                             {groupMembers.map((m, i) => (
-                              <div key={m.id} className={`absolute rounded-full bg-gray-200 dark:bg-zinc-800 flex items-center justify-center text-gray-600 dark:text-zinc-400 font-bold overflow-hidden border-2 border-white dark:border-zinc-950 ${groupMembers.length === 2 ? (i === 0 ? "w-8 h-8 left-0 top-0 text-xs" : "w-8 h-8 right-0 bottom-0 text-xs") : (i === 0 ? "w-7 h-7 left-0 top-0 text-[10px]" : i === 1 ? "w-7 h-7 right-0 top-0 text-[10px]" : "w-7 h-7 left-1/2 -translate-x-1/2 bottom-0 text-[10px]")}`}>
+                              <div key={m.id} className={`absolute rounded-full bg-gray-200 dark:bg-zinc-800 flex items-center justify-center text-gray-600 dark:text-zinc-400 font-bold overflow-hidden border-2 border-white dark:border-zinc-950 ${groupMembers.length === 2 ? (i === 0 ? "w-8 h-8 right-0 top-0 text-xs" : "w-8 h-8 left-0 bottom-0 text-xs") : (i === 0 ? "w-7 h-7 left-1/2 -translate-x-1/2 top-0 text-[10px]" : i === 1 ? "w-7 h-7 left-0 bottom-0 text-[10px]" : "w-7 h-7 right-0 bottom-0 text-[10px]")}`}>
                                 {m.avatar ? <img src={m.avatar || ""} alt={m.yourname} className="w-full h-full object-cover" /> : m.yourname?.[0]?.toUpperCase()}
                               </div>
                             ))}
