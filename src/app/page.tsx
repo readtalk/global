@@ -249,27 +249,48 @@ function ChatsContent() {
                     {t("groupsLabel")}
                   </div>
                   {groupChats.map((chat) => {
-                    // RAK PIRING dari atas, geser dikit ke kanan:
+                    // GROUP AVATAR: cuma pake member_ids doank, gak ada upload avatar group, gak ada dummy chat.name
+                    // member_ids = isi orang di room ini, termasuk kita
+                    // Private: member_ids -> buang currentUserId -> otherId -> cari di mutuals -> avatar lawan
+                    // Group: member_ids yang sama, tapi ambil semuanya -> tumpuk rak piring
+                    // - kita = paling belakang, orange, karena kita gak ada di mutuals (mutuals isinya orang lain)
+                    // - member lain = dicari di mutuals, kayak private nyarinya
+                    // - urutan render: belakang dulu, depan terakhir, biar depan nutupin belakang (oklusi)
                     // - wadah tetep w-12 h-12 sama kayak Private, overflow-hidden biar gak lebih gede
-                    // - 1 paling depan = member lain pertama, bulat sempurna, nutupin yang belakang
-                    // - 19 di belakang = oklusi maksimal, cuma nongol tipis di pinggir kanan
-                    // - kita 1 user = paling belakang dari tumpukan, paling ketutup, cuma tipis
-                    const others = chat.member_ids.filter((id) => id !== currentUserId).slice(0, 19).map((id) => mutuals.find((u) => u.id === id)).filter(Boolean) as MutualUser[];
-                    const me: MutualUser = { id: currentUserId || "me", username: "you", yourname: "You", avatar: null };
-                    // urutan render: belakang dulu, depan terakhir (biar depan nutupin belakang)
-                    // belakang = kita (paling belakang), tengah = others sisanya, depan = others[0]
-                    const backToFront: MutualUser[] = others.length === 0 ? [me] : [me, ...[...others].slice(1).reverse(), others[0]];
+                    const others = chat.member_ids.filter((id) => id !== currentUserId);
+                    const otherUsers = others.map((id) => mutuals.find((u) => u.id === id)).filter(Boolean) as MutualUser[];
+                    // belakang -> depan: [kita/orange, ...otherUsers sisanya, otherUsers[0] paling depan]
+                    const backToFront: { id: string; avatar: string | null; initial: string; isMe: boolean }[] = [];
+                    // kita paling belakang
+                    backToFront.push({ id: currentUserId || "me", avatar: null, initial: "You", isMe: true });
+                    if (otherUsers.length > 1) {
+                      for (let i = otherUsers.length - 1; i >= 1; i--) {
+                        const u = otherUsers[i];
+                        backToFront.push({ id: u.id, avatar: u.avatar, initial: u.yourname?.[0]?.toUpperCase() || "?", isMe: false });
+                      }
+                    }
+                    if (otherUsers.length > 0) {
+                      const first = otherUsers[0];
+                      backToFront.push({ id: first.id, avatar: first.avatar, initial: first.yourname?.[0]?.toUpperCase() || "?", isMe: false });
+                    }
                     const total = backToFront.length;
                     return (
                     <Link key={chat.id} href={`/chats/${chat.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 dark:hover:bg-zinc-900 transition-colors border-b border-gray-100 dark:border-zinc-800/50 last:border-0">
                       <div className="relative w-12 h-12 shrink-0 overflow-hidden rounded-full">
                         {backToFront.map((m, i) => {
                           const isFront = i === total - 1;
-                          // yang belakang geser ke kanan dikit, biar pinggir tipisnya nongol. Depan geser 0.
+                          // rak piring dari atas, geser dikit ke kanan: belakang geser, depan 0
+                          // 5px per lapis, biar orange belakang nongol tipis di pinggir kanan
                           const shift = isFront ? 0 : (total - 1 - i) * 5;
                           return (
-                            <div key={m.id} className="absolute inset-0 rounded-full bg-gray-200 dark:bg-zinc-800 flex items-center justify-center text-gray-600 dark:text-zinc-400 font-bold overflow-hidden border-2 border-white dark:border-zinc-950" style={{ transform: `translateX(${shift}px)`, zIndex: i }}>
-                              {m.avatar ? <img src={m.avatar || ""} alt={m.yourname} className="w-full h-full object-cover" /> : m.yourname?.[0]?.toUpperCase()}
+                            <div key={m.id} style={{ transform: `translateX(${shift}px)`, zIndex: i }} className={`absolute inset-0 rounded-full flex items-center justify-center font-bold overflow-hidden border-2 border-white dark:border-zinc-950 ${m.isMe ? "bg-orange-500 text-white" : "bg-gray-200 dark:bg-zinc-800 text-gray-600 dark:text-zinc-400"}`}>
+                              {m.isMe ? (
+                                <span className="text-[10px]">You</span>
+                              ) : m.avatar ? (
+                                <img src={m.avatar} alt={m.initial} className="w-full h-full object-cover" />
+                              ) : (
+                                m.initial
+                              )}
                             </div>
                           );
                         })}
