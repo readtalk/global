@@ -1,4 +1,5 @@
 "use client";
+
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -252,7 +253,7 @@ function ChatsContent() {
                     const groupMembers = chat.member_ids.filter((id) => id !== currentUserId).slice(0, 3).map((id) => mutuals.find((u) => u.id === id)).filter(Boolean) as MutualUser[];
                     return (
                     <Link key={chat.id} href={`/chats/${chat.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 dark:hover:bg-zinc-900 transition-colors border-b border-gray-100 dark:border-zinc-800/50 last:border-0">
-                      <div className="relative w-12 h-12 shrink-0">
+                      <div className="relative w-12 h-12 shrink-0 overflow-hidden rounded-full">
                         {groupMembers.length === 0 ? (
                           <div className="w-12 h-12 rounded-full bg-gray-200 dark:bg-zinc-800 flex items-center justify-center text-gray-600 dark:text-zinc-400 font-bold overflow-hidden">{chat.name.substring(0, 2).toUpperCase()}</div>
                         ) : groupMembers.length === 1 ? (
