@@ -10,6 +10,7 @@ import { useWebSocket } from "./WebSocketProvider";
 import { useLanguage } from "@/context/LanguageContext";
 type Chat = { id: string; name: string; description: string | null; is_private: number; created_at: number; member_count: number; member_ids: string[]; };
 type MutualUser = { id: string; username: string; yourname: string; avatar: string | null; };
+
 function ChatsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -27,30 +28,21 @@ function ChatsContent() {
   const [groupTarget, setGroupTarget] = useState<MutualUser | null>(null);
   const [groupName, setGroupName] = useState("");
   const [isCreatingGroup, setIsCreatingGroup] = useState(false);
+  
   useEffect(() => {
     const handleOpenAi = () => setIsAiOpen(true);
     window.addEventListener("open-ai-chat", handleOpenAi);
     return () => window.removeEventListener("open-ai-chat", handleOpenAi);
   }, []);
-  // Sinkron sama theme-init di layout.tsx: jangan cuma classList, set meta theme-color juga dari awal,
-  // biar PWA safe area ikut theme dari pertama load, bukan nunggu toggle.
-  // Baca sumber yang sama kayak layout: localStorage "theme" + prefers-color-scheme.
   useEffect(() => {
     const savedTheme = localStorage.getItem("theme");
-    const isDark = savedTheme === "dark" || (!savedTheme && window.matchMedia("(prefers-color-scheme: dark)").matches);
-    const resolved = isDark ? "dark" : "light";
-    setTheme(resolved);
-    if (isDark) {
+    if (savedTheme === "dark" || (!savedTheme && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+      setTheme("dark");
       document.documentElement.classList.add("dark");
     } else {
+      setTheme("light");
       document.documentElement.classList.remove("dark");
     }
-    const meta = document.getElementById('theme-color-meta');
-    if (meta) {
-      meta.setAttribute('content', isDark ? '#09090b' : '#ffffff');
-    }
-    // Samain juga body background biar PWA gak flash putih pas load
-    document.body.style.backgroundColor = isDark ? '#09090b' : '#ffffff';
   }, []);
   const toggleTheme = (newTheme: "light" | "dark") => {
     setTheme(newTheme);
@@ -64,7 +56,6 @@ function ChatsContent() {
     if (meta) {
       meta.setAttribute('content', newTheme === 'dark' ? '#09090b' : '#ffffff');
     }
-    document.body.style.backgroundColor = newTheme === 'dark' ? '#09090b' : '#ffffff';
     setIsDropdownOpen(false);
   };
   useEffect(() => {
