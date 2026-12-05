@@ -50,7 +50,7 @@ export default function PanelCommunity({ isOpen, onClose, category, mode = "comm
     const token = localStorage.getItem("session");
     if (!token) return;
     fetch("/api/users/mutual", { headers: { Authorization: `Bearer ${token}` } })
-      .then((r) => r.json())
+      .then((r) => r.json() as Promise<{ success: boolean; users: MutualUser[] }>)
       .then((d) => { if (d.success) setMutuals(d.users); })
       .catch(() => {});
   }, [isOpen]);
