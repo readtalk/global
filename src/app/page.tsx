@@ -10,6 +10,7 @@ import { useWebSocket } from "./WebSocketProvider";
 import { useLanguage } from "@/context/LanguageContext";
 type Chat = { id: string; name: string; description: string | null; is_private: number; created_at: number; member_count: number; member_ids: string[]; };
 type MutualUser = { id: string; username: string; yourname: string; avatar: string | null; };
+
 function ChatsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -27,6 +28,7 @@ function ChatsContent() {
   const [groupTarget, setGroupTarget] = useState<MutualUser | null>(null);
   const [groupName, setGroupName] = useState("");
   const [isCreatingGroup, setIsCreatingGroup] = useState(false);
+  
   useEffect(() => {
     const handleOpenAi = () => setIsAiOpen(true);
     window.addEventListener("open-ai-chat", handleOpenAi);
@@ -249,51 +251,48 @@ function ChatsContent() {
                     {t("groupsLabel")}
                   </div>
                   {groupChats.map((chat) => {
-                    // GROUP AVATAR: cuma pake member_ids doank, gak ada upload avatar group, gak ada dummy chat.name
-                    // member_ids = isi orang di room ini, termasuk kita
-                    // Private: member_ids -> buang currentUserId -> otherId -> cari di mutuals -> avatar lawan
-                    // Group: member_ids yang sama, tapi ambil semuanya -> tumpuk rak piring
-                    // - kita = paling belakang, orange, karena kita gak ada di mutuals (mutuals isinya orang lain)
-                    // - member lain = dicari di mutuals, kayak private nyarinya
-                    // - urutan render: belakang dulu, depan terakhir, biar depan nutupin belakang (oklusi)
-                    // - wadah tetep w-12 h-12 sama kayak Private, overflow-hidden biar gak lebih gede
-                    const others = chat.member_ids.filter((id) => id !== currentUserId);
-                    const otherUsers = others.map((id) => mutuals.find((u) => u.id === id)).filter(Boolean) as MutualUser[];
-                    // belakang -> depan: [kita/orange, ...otherUsers sisanya, otherUsers[0] paling depan]
-                    const backToFront: { id: string; avatar: string | null; initial: string; isMe: boolean }[] = [];
-                    // kita paling belakang
-                    backToFront.push({ id: currentUserId || "me", avatar: null, initial: "You", isMe: true });
-                    if (otherUsers.length > 1) {
-                      for (let i = otherUsers.length - 1; i >= 1; i--) {
-                        const u = otherUsers[i];
-                        backToFront.push({ id: u.id, avatar: u.avatar, initial: u.yourname?.[0]?.toUpperCase() || "?", isMe: false });
-                      }
-                    }
-                    if (otherUsers.length > 0) {
-                      const first = otherUsers[0];
-                      backToFront.push({ id: first.id, avatar: first.avatar, initial: first.yourname?.[0]?.toUpperCase() || "?", isMe: false });
-                    }
-                    const total = backToFront.length;
+                    // GROUP AVATAR: cuma pake member_ids doank, gak ada upload avatar group
+                    // member_ids = isi orang di room, private ambil 1 otherId, group ambil semua other-nya
+                    // - buang currentUserId, sisanya itu otherUsers, dicari di mutuals kayak private nyarinya
+                    // - gak ada element orange tambahan, orange itu baju orange-nya Anna di fotonya, bukan CSS
+                    // - cara meletakan: kayak ICON COPY, bukan piring diliat dari atas
+                    //   copy = 2 kotak tumpuk, depan full kiri-bawah, belakang geser diagonal kanan-atas, nongol jelas
+                    //   kalo membernya 2, ya 2 avatar ditumpuk kayak copy itu
+                    //   kalo membernya 3-5, sama, geser diagonal terus
+                    const otherIds = chat.member_ids.filter((id) => id !== currentUserId);
+                    const otherUsers = otherIds.map((id) => mutuals.find((u) => u.id === id)).filter(Boolean) as MutualUser[];
+                    const total = otherUsers.length;
+                    // ukuran + geser diagonal biar muat di w-12 h-12 yang sama kayak Private
+                    // 2 avatar: size 36, geser 12 diagonal -> depan kiri-bawah, belakang kanan-atas, nongol jelas kayak copy
+                    // 3 avatar: size 32, geser 8 diagonal, dst
+                    const size = total <= 1 ? 48 : total === 2 ? 36 : total === 3 ? 32 : total === 4 ? 28 : 26;
+                    const step = total <= 1 ? 0 : (48 - size) / (total - 1);
                     return (
                     <Link key={chat.id} href={`/chats/${chat.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 dark:hover:bg-zinc-900 transition-colors border-b border-gray-100 dark:border-zinc-800/50 last:border-0">
-                      <div className="relative w-12 h-12 shrink-0 overflow-hidden rounded-full">
-                        {backToFront.map((m, i) => {
-                          const isFront = i === total - 1;
-                          // rak piring dari atas, geser dikit ke kanan: belakang geser, depan 0
-                          // 5px per lapis, biar orange belakang nongol tipis di pinggir kanan
-                          const shift = isFront ? 0 : (total - 1 - i) * 5;
-                          return (
-                            <div key={m.id} style={{ transform: `translateX(${shift}px)`, zIndex: i }} className={`absolute inset-0 rounded-full flex items-center justify-center font-bold overflow-hidden border-2 border-white dark:border-zinc-950 ${m.isMe ? "bg-orange-500 text-white" : "bg-gray-200 dark:bg-zinc-800 text-gray-600 dark:text-zinc-400"}`}>
-                              {m.isMe ? (
-                                <span className="text-[10px]">You</span>
-                              ) : m.avatar ? (
-                                <img src={m.avatar} alt={m.initial} className="w-full h-full object-cover" />
-                              ) : (
-                                m.initial
-                              )}
-                            </div>
-                          );
-                        })}
+                      <div className="relative w-12 h-12 shrink-0">
+                        {total === 0 ? (
+                          <div className="w-12 h-12 rounded-full bg-gray-200 dark:bg-zinc-800 flex items-center justify-center text-gray-600 dark:text-zinc-400 font-bold shrink-0 overflow-hidden">
+                            {chat.name.substring(0, 2).toUpperCase()}
+                          </div>
+                        ) : total === 1 ? (
+                          <div className="w-12 h-12 rounded-full bg-gray-200 dark:bg-zinc-800 flex items-center justify-center text-gray-600 dark:text-zinc-400 font-bold shrink-0 overflow-hidden">
+                            {otherUsers[0].avatar ? <img src={otherUsers[0].avatar} alt={otherUsers[0].yourname} className="w-full h-full object-cover" /> : otherUsers[0].yourname?.[0]?.toUpperCase()}
+                          </div>
+                        ) : (
+                          <>
+                            {otherUsers.map((u, i) => {
+                              // i=0 = paling belakang (kanan-atas), i=total-1 = paling depan (kiri-bawah)
+                              // kayak copy: belakang kanan-atas, depan kiri-bawah, diagonal
+                              const left = (total - 1 - i) * step;
+                              const top = i * step;
+                              return (
+                                <div key={u.id} style={{ width: size, height: size, left, top, zIndex: total - i }} className="absolute rounded-full flex items-center justify-center font-bold overflow-hidden border-2 border-white dark:border-zinc-950 bg-gray-200 dark:bg-zinc-800 text-gray-600 dark:text-zinc-400">
+                                  {u.avatar ? <img src={u.avatar} alt={u.yourname} className="w-full h-full object-cover" /> : u.yourname?.[0]?.toUpperCase()}
+                                </div>
+                              );
+                            })}
+                          </>
+                        )}
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-gray-900 dark:text-zinc-100 font-semibold truncate">{chat.name}</p>
@@ -301,8 +300,7 @@ function ChatsContent() {
                       </div>
                     </Link>
                     );
-                  })}
-                </div>
+                  })}                </div>
               )}
             </>
           )}
