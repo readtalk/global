@@ -10,7 +10,6 @@ import { useWebSocket } from "./WebSocketProvider";
 import { useLanguage } from "@/context/LanguageContext";
 type Chat = { id: string; name: string; description: string | null; is_private: number; created_at: number; member_count: number; member_ids: string[]; };
 type MutualUser = { id: string; username: string; yourname: string; avatar: string | null; };
-
 function ChatsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -28,21 +27,30 @@ function ChatsContent() {
   const [groupTarget, setGroupTarget] = useState<MutualUser | null>(null);
   const [groupName, setGroupName] = useState("");
   const [isCreatingGroup, setIsCreatingGroup] = useState(false);
-  
   useEffect(() => {
     const handleOpenAi = () => setIsAiOpen(true);
     window.addEventListener("open-ai-chat", handleOpenAi);
     return () => window.removeEventListener("open-ai-chat", handleOpenAi);
   }, []);
+  // Sinkron sama theme-init di layout.tsx: jangan cuma classList, set meta theme-color juga dari awal,
+  // biar PWA safe area ikut theme dari pertama load, bukan nunggu toggle.
+  // Baca sumber yang sama kayak layout: localStorage "theme" + prefers-color-scheme.
   useEffect(() => {
     const savedTheme = localStorage.getItem("theme");
-    if (savedTheme === "dark" || (!savedTheme && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
-      setTheme("dark");
+    const isDark = savedTheme === "dark" || (!savedTheme && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    const resolved = isDark ? "dark" : "light";
+    setTheme(resolved);
+    if (isDark) {
       document.documentElement.classList.add("dark");
     } else {
-      setTheme("light");
       document.documentElement.classList.remove("dark");
     }
+    const meta = document.getElementById('theme-color-meta');
+    if (meta) {
+      meta.setAttribute('content', isDark ? '#09090b' : '#ffffff');
+    }
+    // Samain juga body background biar PWA gak flash putih pas load
+    document.body.style.backgroundColor = isDark ? '#09090b' : '#ffffff';
   }, []);
   const toggleTheme = (newTheme: "light" | "dark") => {
     setTheme(newTheme);
@@ -56,6 +64,7 @@ function ChatsContent() {
     if (meta) {
       meta.setAttribute('content', newTheme === 'dark' ? '#09090b' : '#ffffff');
     }
+    document.body.style.backgroundColor = newTheme === 'dark' ? '#09090b' : '#ffffff';
     setIsDropdownOpen(false);
   };
   useEffect(() => {
@@ -250,57 +259,18 @@ function ChatsContent() {
                   <div className="px-4 py-2 bg-gray-50 dark:bg-zinc-900 text-xs font-semibold text-gray-500 dark:text-zinc-400 uppercase tracking-wider transition-colors">
                     {t("groupsLabel")}
                   </div>
-                  {groupChats.map((chat) => {
-                    // GROUP AVATAR: cuma pake member_ids doank, gak ada upload avatar group
-                    // member_ids = isi orang di room, private ambil 1 otherId, group ambil semua other-nya
-                    // - buang currentUserId, sisanya itu otherUsers, dicari di mutuals kayak private nyarinya
-                    // - gak ada element orange tambahan, orange itu baju orange-nya Anna di fotonya, bukan CSS
-                    // - cara meletakan: kayak ICON COPY, bukan piring diliat dari atas
-                    //   copy = 2 kotak tumpuk, depan full kiri-bawah, belakang geser diagonal kanan-atas, nongol jelas
-                    //   kalo membernya 2, ya 2 avatar ditumpuk kayak copy itu
-                    //   kalo membernya 3-5, sama, geser diagonal terus
-                    const otherIds = chat.member_ids.filter((id) => id !== currentUserId);
-                    const otherUsers = otherIds.map((id) => mutuals.find((u) => u.id === id)).filter(Boolean) as MutualUser[];
-                    const total = otherUsers.length;
-                    // ukuran + geser diagonal biar muat di w-12 h-12 yang sama kayak Private
-                    // 2 avatar: size 36, geser 12 diagonal -> depan kiri-bawah, belakang kanan-atas, nongol jelas kayak copy
-                    // 3 avatar: size 32, geser 8 diagonal, dst
-                    const size = total <= 1 ? 48 : total === 2 ? 36 : total === 3 ? 32 : total === 4 ? 28 : 26;
-                    const step = total <= 1 ? 0 : (48 - size) / (total - 1);
-                    return (
+                  {groupChats.map((chat) => (
                     <Link key={chat.id} href={`/chats/${chat.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 dark:hover:bg-zinc-900 transition-colors border-b border-gray-100 dark:border-zinc-800/50 last:border-0">
-                      <div className="relative w-12 h-12 shrink-0">
-                        {total === 0 ? (
-                          <div className="w-12 h-12 rounded-full bg-gray-200 dark:bg-zinc-800 flex items-center justify-center text-gray-600 dark:text-zinc-400 font-bold shrink-0 overflow-hidden">
-                            {chat.name.substring(0, 2).toUpperCase()}
-                          </div>
-                        ) : total === 1 ? (
-                          <div className="w-12 h-12 rounded-full bg-gray-200 dark:bg-zinc-800 flex items-center justify-center text-gray-600 dark:text-zinc-400 font-bold shrink-0 overflow-hidden">
-                            {otherUsers[0].avatar ? <img src={otherUsers[0].avatar} alt={otherUsers[0].yourname} className="w-full h-full object-cover" /> : otherUsers[0].yourname?.[0]?.toUpperCase()}
-                          </div>
-                        ) : (
-                          <>
-                            {otherUsers.map((u, i) => {
-                              // i=0 = paling belakang (kanan-atas), i=total-1 = paling depan (kiri-bawah)
-                              // kayak copy: belakang kanan-atas, depan kiri-bawah, diagonal
-                              const left = (total - 1 - i) * step;
-                              const top = i * step;
-                              return (
-                                <div key={u.id} style={{ width: size, height: size, left, top, zIndex: total - i }} className="absolute rounded-full flex items-center justify-center font-bold overflow-hidden border-2 border-white dark:border-zinc-950 bg-gray-200 dark:bg-zinc-800 text-gray-600 dark:text-zinc-400">
-                                  {u.avatar ? <img src={u.avatar} alt={u.yourname} className="w-full h-full object-cover" /> : u.yourname?.[0]?.toUpperCase()}
-                                </div>
-                              );
-                            })}
-                          </>
-                        )}
+                      <div className="w-12 h-12 rounded-full bg-gray-200 dark:bg-zinc-800 flex items-center justify-center text-gray-600 dark:text-zinc-400 font-bold shrink-0 overflow-hidden transition-colors">
+                        {chat.name.substring(0, 2).toUpperCase()}
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-gray-900 dark:text-zinc-100 font-semibold truncate">{chat.name}</p>
                         <p className="text-gray-500 dark:text-zinc-400 text-sm truncate">{chat.description || `${chat.member_count} ${t("members")}`}</p>
                       </div>
                     </Link>
-                    );
-                  })}                </div>
+                  ))}
+                </div>
               )}
             </>
           )}
