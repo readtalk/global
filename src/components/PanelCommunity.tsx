@@ -11,8 +11,6 @@ type PanelCommunityProps = {
   isOpen: boolean;
   onClose: () => void;
   category?: Category | null;
-  // "community" = + general di header: isi description baru.
-  // "group" = + di dalam Community: description udah default, cuma isi Judul name.
   mode?: "community" | "group";
   defaultDescription?: string | null;
   onCreated?: () => void;
@@ -26,7 +24,6 @@ const categoryOptions: { id: Category; label: string }[] = [
 
 export default function PanelCommunity({ isOpen, onClose, category, mode = "community", defaultDescription, onCreated }: PanelCommunityProps) {
   const isGroupMode = mode === "group";
-  // Form prioritas: description dulu. Di mode group, description udah kekunci default.
   const [description, setDescription] = useState("");
   const [groupName, setGroupName] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(category ?? null);
@@ -64,7 +61,6 @@ export default function PanelCommunity({ isOpen, onClose, category, mode = "comm
   };
 
   const createOneGroup = async (token: string, name: string, desc: string) => {
-    // Moderator juga member. Gabungin biar backend tidak duplikat.
     const allMemberIds = Array.from(new Set([...Array.from(memberIds), ...Array.from(moderatorIds)]));
     const res = await fetch("/api/chats", {
       method: "POST",
@@ -89,12 +85,9 @@ export default function PanelCommunity({ isOpen, onClose, category, mode = "comm
     setIsCreating(true);
     try {
       if (isGroupMode) {
-        // + di dalam Community: cuma Judul name, description udah default.
         if (!groupName.trim()) return;
         await createOneGroup(token, groupName.trim(), desc);
       } else {
-        // + general: description dulu jadi judul Community, lalu 2 name default.
-        // Bukan 3 group. Cuma 2: Announcement + Moderation.
         await createOneGroup(token, "Announcement", desc);
         await createOneGroup(token, "Moderation", desc);
       }
@@ -117,35 +110,35 @@ export default function PanelCommunity({ isOpen, onClose, category, mode = "comm
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-5">
-          {/* 1. Form description dulu — ini judul Community */}
+          
           <div>
-            <p className="text-xs font-semibold text-gray-500 dark:text-zinc-400 uppercase tracking-wider mb-2">Description — Judul Community</p>
+            <p className="text-xs font-semibold text-gray-500 dark:text-zinc-400 uppercase tracking-wider mb-2">Description</p>
             <input
               autoFocus={!isGroupMode}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               disabled={isGroupMode}
-              placeholder="Isi description Community..."
+              placeholder="Enter community description..."
               className="w-full px-3 py-2.5 text-sm bg-gray-100 dark:bg-zinc-800 text-gray-900 dark:text-zinc-100 rounded-lg outline-none disabled:opacity-60"
             />
-            {isGroupMode && <p className="text-xs text-gray-500 dark:text-zinc-400 mt-1">Description udah default buat Community ini.</p>}
+            {isGroupMode && <p className="text-xs text-gray-500 dark:text-zinc-400 mt-1">Description is already the default for this community.</p>}
           </div>
 
-          {/* Di mode group: cuma form Judul name */}
+          
           {isGroupMode && (
             <div>
-              <p className="text-xs font-semibold text-gray-500 dark:text-zinc-400 uppercase tracking-wider mb-2">Judul Name</p>
+              <p className="text-xs font-semibold text-gray-500 dark:text-zinc-400 uppercase tracking-wider mb-2">Group Name</p>
               <input
                 autoFocus
                 value={groupName}
                 onChange={(e) => setGroupName(e.target.value)}
-                placeholder="Judul group..."
+                placeholder="Group name..."
                 className="w-full px-3 py-2.5 text-sm bg-gray-100 dark:bg-zinc-800 text-gray-900 dark:text-zinc-100 rounded-lg outline-none"
               />
             </div>
           )}
 
-          {/* 2. Ceklist 3 category — cuma di mode Community baru */}
+          
           {!isGroupMode && (
             <div>
               <p className="text-xs font-semibold text-gray-500 dark:text-zinc-400 uppercase tracking-wider mb-2">Category</p>
@@ -160,11 +153,11 @@ export default function PanelCommunity({ isOpen, onClose, category, mode = "comm
             </div>
           )}
 
-          {/* 3. Ceklist teman: invite jadi moderator / members — Communities duluan, Chat belum */}
+          
           <div>
-            <p className="text-xs font-semibold text-gray-500 dark:text-zinc-400 uppercase tracking-wider mb-2">Invite Teman</p>
+            <p className="text-xs font-semibold text-gray-500 dark:text-zinc-400 uppercase tracking-wider mb-2">Invite Friends</p>
             {mutuals.length === 0 ? (
-              <p className="text-sm text-gray-500 dark:text-zinc-400">Belum ada mutuals.</p>
+              <p className="text-sm text-gray-500 dark:text-zinc-400">No mutuals yet.</p>
             ) : (
               <div className="flex flex-col">
                 {mutuals.map((m) => (
@@ -188,7 +181,7 @@ export default function PanelCommunity({ isOpen, onClose, category, mode = "comm
                 ))}
               </div>
             )}
-            <p className="text-xs text-gray-500 dark:text-zinc-400 mt-2">2 group pertama yang ke-create: Announcement + Moderation.</p>
+            <p className="text-xs text-gray-500 dark:text-zinc-400 mt-2">First 2 groups created: Announcement + Moderation.</p>
           </div>
         </div>
 
