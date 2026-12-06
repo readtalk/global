@@ -10,7 +10,6 @@ import { useWebSocket } from "./WebSocketProvider";
 import { useLanguage } from "@/context/LanguageContext";
 type Chat = { id: string; name: string; description: string | null; is_private: number; created_at: number; member_count: number; member_ids: string[]; };
 type MutualUser = { id: string; username: string; yourname: string; avatar: string | null; };
-
 function ChatsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -28,7 +27,6 @@ function ChatsContent() {
   const [groupTarget, setGroupTarget] = useState<MutualUser | null>(null);
   const [groupName, setGroupName] = useState("");
   const [isCreatingGroup, setIsCreatingGroup] = useState(false);
-  
   useEffect(() => {
     const handleOpenAi = () => setIsAiOpen(true);
     window.addEventListener("open-ai-chat", handleOpenAi);
