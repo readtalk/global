@@ -1,4 +1,3 @@
-//
 "use client";
 
 import { useState, useEffect } from "react";
@@ -87,7 +86,7 @@ export default function Sidebar() {
 							</Link>
 						</>
 					)}
-					<Link href={user ? /profile/@{user.username} : "/api/auth/login"} title={t("profile")} aria-label={t("profile")} className={`flex items-center justify-center w-10 h-10 rounded-lg transition {pathname.startsWith("/profile") ? "bg-gray-200 dark:bg-zinc-800" : "hover:bg-gray-50 dark:hover:bg-zinc-900"}`}>
+					<Link href={user ? `/profile/@${user.username}` : "/api/auth/login"} title={t("profile")} aria-label={t("profile")} className={`flex items-center justify-center w-10 h-10 rounded-lg transition ${pathname.startsWith("/profile") ? "bg-gray-200 dark:bg-zinc-800" : "hover:bg-gray-50 dark:hover:bg-zinc-900"}`}>
 						<div className={`w-8 h-8 rounded-full overflow-hidden flex items-center justify-center text-sm font-bold ${pathname.startsWith("/profile") ? "text-black dark:text-white" : "text-gray-500 dark:text-zinc-400"}`}>
 							{user?.avatar ? (
 								<img src={user.avatar} alt={user.username} className="w-full h-full object-cover" />
@@ -101,7 +100,7 @@ export default function Sidebar() {
 				</div>
 			</aside>
 
-			<nav className="md:hidden fixed bottom-0 left-0 w-full bg-white dark:bg-zinc-950 border-t border-gray-200 dark:border-zinc-800 flex justify-around p-2 z-50 transition-colors">
+			<nav className="md:hidden fixed bottom-0 left-0 w-full bg-white dark:bg-zinc-950 border-t border-gray-200 dark:border-zinc-800 flex justify-around p-2 z-50 transition-colors" style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}>
 				<Link href="/" className={`flex flex-col items-center p-2 text-xs transition-colors ${pathname === "/" ? "text-black dark:text-white" : "text-gray-500 dark:text-zinc-400"}`}>
 					<ChatCircleDots size={24} weight={pathname === "/" ? "fill" : "regular"} />
 					<span>{t("navChat")}</span>
