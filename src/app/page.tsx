@@ -178,7 +178,7 @@ function ChatsContent() {
     return { name: chat.name, initial: chat.name.substring(0, 2).toUpperCase(), avatar: null };
   };
   const privateChats = chats.filter((c) => c.is_private);
-  const groupChats = chats.filter((c) => !c.is_private);
+  const groupChats = chats.filter((c) => !c.is_private && c.name !== "Announcement" && c.name !== "Moderation");
   const isAnyoneOnline = onlineUsers.length > 0;
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-white dark:bg-zinc-950 transition-colors">
