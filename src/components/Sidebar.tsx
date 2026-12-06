@@ -1,4 +1,3 @@
-//
 "use client";
 
 import { useState, useEffect } from "react";
@@ -22,7 +21,7 @@ export default function Sidebar() {
 					if (email) {
 						setUser({ username: email.split("@")[0], yourname: email.split("@")[0], avatar: null });
 						fetch("https://auth.readtalk.workers.dev/settings", {
-							headers: { "Authorization": Bearer ${session} }
+							headers: { "Authorization": `Bearer ${session}` }
 						})
 						.then(res => res.json() as Promise<{ success: boolean; user?: { username: string; yourname: string; avatar: string | null } }>)
 						.then(data => {
