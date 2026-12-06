@@ -20,7 +20,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
 	title: "READTalk",
-	description: "READTalk",
+	description: "READTalk Messenger",
 	manifest: "/manifest.json",
 	appleWebApp: {
 		capable: true,
@@ -55,12 +55,10 @@ export default function RootLayout({
 								if (theme === 'dark' || (!theme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
 									document.documentElement.classList.add('dark');
 									document.documentElement.style.backgroundColor = '#09090b';
-									document.body.style.backgroundColor = '#09090b';
 									if (meta) meta.setAttribute('content', '#09090b');
 								} else {
 									document.documentElement.classList.remove('dark');
 									document.documentElement.style.backgroundColor = '#ffffff';
-									document.body.style.backgroundColor = '#ffffff';
 									if (meta) meta.setAttribute('content', '#ffffff');
 								}
 
