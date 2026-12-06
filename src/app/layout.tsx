@@ -1,4 +1,4 @@
-import type { Metadata, Viewport } from "next";
+import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import PwaPopup from "./pwa-popup";
@@ -25,14 +25,8 @@ export const metadata: Metadata = {
 	appleWebApp: {
 		capable: true,
 		title: "READTalk",
-		statusBarStyle: "black-translucent",
+		statusBarStyle: "default",
 	},
-};
-
-export const viewport: Viewport = {
-	width: "device-width",
-	initialScale: 1,
-	viewportFit: "cover",
 };
 
 export default function RootLayout({
@@ -79,7 +73,7 @@ export default function RootLayout({
 					`}
 				</Script>
 			</head>
-			<body className={`${geistSans.variable} ${geistMono.variable} antialiased text-gray-900 dark:text-zinc-50 bg-white dark:bg-zinc-950`}>
+			<body className={`{geistSans.variable} {geistMono.variable} antialiased text-gray-900 dark:text-zinc-50`}>
 				<noscript>
 					<iframe
 						src="https://www.googletagmanager.com/ns.html?id=GTM-NZBG294V"
@@ -91,7 +85,7 @@ export default function RootLayout({
 
 				<LanguageProvider>
 					<WebSocketProvider>
-						<div className="flex h-[100dvh] w-full overflow-hidden bg-white dark:bg-zinc-950">
+						<div className="flex h-[100dvh] w-full overflow-hidden">
 							<Sidebar />
 							<main className="flex-1 min-w-0 min-h-0 overflow-hidden flex bg-white dark:bg-zinc-950 transition-colors">
 								<div className="w-full md:w-[35vw] md:min-w-[35vw] md:max-w-[35vw] md:border-r border-gray-200 dark:border-zinc-800 h-full flex flex-col">
