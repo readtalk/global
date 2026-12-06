@@ -10,6 +10,7 @@ import { useWebSocket } from "./WebSocketProvider";
 import { useLanguage } from "@/context/LanguageContext";
 type Chat = { id: string; name: string; description: string | null; is_private: number; created_at: number; member_count: number; member_ids: string[]; };
 type MutualUser = { id: string; username: string; yourname: string; avatar: string | null; };
+
 function ChatsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -27,6 +28,7 @@ function ChatsContent() {
   const [groupTarget, setGroupTarget] = useState<MutualUser | null>(null);
   const [groupName, setGroupName] = useState("");
   const [isCreatingGroup, setIsCreatingGroup] = useState(false);
+  
   useEffect(() => {
     const handleOpenAi = () => setIsAiOpen(true);
     window.addEventListener("open-ai-chat", handleOpenAi);
@@ -176,7 +178,7 @@ function ChatsContent() {
     return { name: chat.name, initial: chat.name.substring(0, 2).toUpperCase(), avatar: null };
   };
   const privateChats = chats.filter((c) => c.is_private);
-  const groupChats = chats.filter((c) => !c.is_private && c.name !== "Announcement" && c.name !== "Moderation");
+  const groupChats = chats.filter((c) => !c.is_private);
   const isAnyoneOnline = onlineUsers.length > 0;
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-white dark:bg-zinc-950 transition-colors">
