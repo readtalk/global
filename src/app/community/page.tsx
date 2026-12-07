@@ -98,9 +98,11 @@ function CommunitiesContent() {
         <h1 className="text-xl font-bold text-gray-900 dark:text-zinc-50 transition-colors">{t("navCommunity")}</h1>
         <div className="flex items-center gap-2">
           
-          <button onClick={() => openPanelForNewCommunity(null)} className="bg-black dark:bg-white text-white dark:text-black p-1.5 rounded-md transition hover:bg-gray-800 dark:hover:bg-gray-200" aria-label="New Community">
-            <Plus size={20} weight="bold" />
-          </button>
+          {communities.length > 0 && (
+            <button onClick={() => openPanelForNewCommunity(null)} className="bg-black dark:bg-white text-white dark:text-black p-1.5 rounded-md transition hover:bg-gray-800 dark:hover:bg-gray-200" aria-label="New Community">
+              <Plus size={20} weight="bold" />
+            </button>
+          )}
           <div className="relative">
             <button onClick={() => setIsDropdownOpen(!isDropdownOpen)} className="text-gray-600 dark:text-zinc-400 hover:text-gray-900 dark:hover:text-zinc-50 p-1 transition-colors">
               <DotsThreeVertical size={24} weight="bold" />
@@ -139,6 +141,20 @@ function CommunitiesContent() {
             </div>
           ) : (
             <div className="flex flex-col py-4">
+              {/* 3 tombol plus setelah create communities pertama kali: 1 per category */}
+              <div className="flex items-start justify-center gap-6 sm:gap-10 px-4 pb-4">
+                {categories.map(({ id, label, Icon }) => (
+                  <button key={id} onClick={() => openPanelForNewCommunity(id)} className="flex flex-col items-center gap-2 active:scale-95 transition" aria-label={`New ${label} community`}>
+                    <span className="w-14 h-14 rounded-full bg-gray-100 dark:bg-zinc-800 flex items-center justify-center text-gray-700 dark:text-zinc-200 relative">
+                      <Icon size={26} weight="bold" />
+                      <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-black dark:bg-white text-white dark:text-black flex items-center justify-center">
+                        <Plus size={12} weight="bold" />
+                      </span>
+                    </span>
+                    <span className="text-xs font-medium text-gray-600 dark:text-zinc-400 text-center leading-tight max-w-[80px]">{label}</span>
+                  </button>
+                ))}
+              </div>
               {communities.map((community) => (
                 <div key={community.key} className="flex flex-col border-b border-gray-100 dark:border-zinc-800/50 last:border-0">
                   <div className="flex items-center gap-3 px-4 py-3">
@@ -157,8 +173,12 @@ function CommunitiesContent() {
                   </div>
                   <div className="pl-14 pr-4 pb-3 flex flex-col">
                     {community.chats.map((chat) => (
-                      <a key={chat.id} href={`/chats/${chat.id}`} className="py-2 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-zinc-900 rounded-lg px-2 transition-colors">
-                        <span className="text-sm text-gray-900 dark:text-zinc-100 font-medium">{chat.name}</span>
+                      <a key={chat.id} href={`/chats/${chat.id}`} className="py-2 flex items-center gap-3 hover:bg-gray-50 dark:hover:bg-zinc-900 rounded-lg px-2 transition-colors">
+                        {/* Avatar 2 group default: Announcement + Moderation */}
+                        <span className="w-9 h-9 rounded-full bg-gray-100 dark:bg-zinc-800 flex items-center justify-center font-bold text-gray-600 dark:text-zinc-300 shrink-0">
+                          {chat.name[0]?.toUpperCase()}
+                        </span>
+                        <span className="flex-1 text-sm text-gray-900 dark:text-zinc-100 font-medium">{chat.name}</span>
                         <span className="text-xs text-gray-500 dark:text-zinc-400">{chat.member_count} members</span>
                       </a>
                     ))}
