@@ -141,20 +141,7 @@ function CommunitiesContent() {
             </div>
           ) : (
             <div className="flex flex-col py-4">
-              {/* 3 tombol plus setelah create communities pertama kali: 1 per category */}
-              <div className="flex items-start justify-center gap-6 sm:gap-10 px-4 pb-4">
-                {categories.map(({ id, label, Icon }) => (
-                  <button key={id} onClick={() => openPanelForNewCommunity(id)} className="flex flex-col items-center gap-2 active:scale-95 transition" aria-label={`New ${label} community`}>
-                    <span className="w-14 h-14 rounded-full bg-gray-100 dark:bg-zinc-800 flex items-center justify-center text-gray-700 dark:text-zinc-200 relative">
-                      <Icon size={26} weight="bold" />
-                      <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-black dark:bg-white text-white dark:text-black flex items-center justify-center">
-                        <Plus size={12} weight="bold" />
-                      </span>
-                    </span>
-                    <span className="text-xs font-medium text-gray-600 dark:text-zinc-400 text-center leading-tight max-w-[80px]">{label}</span>
-                  </button>
-                ))}
-              </div>
+
               {communities.map((community) => (
                 <div key={community.key} className="flex flex-col border-b border-gray-100 dark:border-zinc-800/50 last:border-0">
                   <div className="flex items-center gap-3 px-4 py-3">
@@ -174,9 +161,8 @@ function CommunitiesContent() {
                   <div className="pl-14 pr-4 pb-3 flex flex-col">
                     {community.chats.map((chat) => (
                       <a key={chat.id} href={`/chats/${chat.id}`} className="py-2 flex items-center gap-3 hover:bg-gray-50 dark:hover:bg-zinc-900 rounded-lg px-2 transition-colors">
-                        {/* Avatar 2 group default: Announcement + Moderation */}
-                        <span className="w-9 h-9 rounded-full bg-gray-100 dark:bg-zinc-800 flex items-center justify-center font-bold text-gray-600 dark:text-zinc-300 shrink-0">
-                          {chat.name[0]?.toUpperCase()}
+                        <span className="w-12 h-12 rounded-full bg-gray-200 dark:bg-zinc-800 flex items-center justify-center text-gray-600 dark:text-zinc-400 font-bold shrink-0 overflow-hidden transition-colors">
+                          {chat.name.substring(0, 2).toUpperCase()}
                         </span>
                         <span className="flex-1 text-sm text-gray-900 dark:text-zinc-100 font-medium">{chat.name}</span>
                         <span className="text-xs text-gray-500 dark:text-zinc-400">{chat.member_count} members</span>
