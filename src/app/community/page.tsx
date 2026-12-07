@@ -22,9 +22,6 @@ type Chat = {
   member_ids: string[];
 };
 
-// Satu Community = satu description default.
-// Di backend, Community itu diwakili 2 chat: Announcement + Moderation
-// yang description-nya sama persis. Jadi grouping di frontend pakai description.
 type Community = {
   key: string;
   description: string;
@@ -37,8 +34,6 @@ function CommunitiesContent() {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
-  // Mode panel: "community" = + general di header, isi description baru.
-  // "group" = + di dalam Community, description udah default, cuma isi Judul name.
   const [panelMode, setPanelMode] = useState<"community" | "group">("community");
   const [activeCommunity, setActiveCommunity] = useState<Community | null>(null);
   const [communities, setCommunities] = useState<Community[]>([]);
@@ -51,15 +46,25 @@ function CommunitiesContent() {
       const res = await fetch("/api/chats", { headers: { Authorization: `Bearer ${token}` } });
       const data = (await res.json()) as { success: boolean; chats: Chat[] };
       if (!data.success) return;
-      // Ambil cuma group (bukan private chat) yang namanya Announcement / Moderation.
-      // Itu penanda Community. Group lain di tab Chat tidak masuk sini.
       const communityChats = data.chats.filter((c) => !c.is_private && (c.name === "Announcement" || c.name === "Moderation") && c.description);
       const grouped = new Map<string, Community>();
       for (const chat of communityChats) {
-        const key = chat.description as string;
+        const raw = chat.description as string;
+        // description di DB itu 1 kolom JSON: {"description": "...", "category": "..."}
+        // Data lama masih polos, jadi fallback ke polos biar gak rusak.
+        let display = raw;
+        let cat: Category | null = null;
+        try {
+          const parsed = JSON.parse(raw) as { description?: string; category?: Category | null };
+          if (parsed && typeof parsed.description === "string") {
+            display = parsed.description;
+            cat = parsed.category ?? null;
+          }
+        } catch {}
+        const key = raw;
         const existing = grouped.get(key);
         if (existing) existing.chats.push(chat);
-        else grouped.set(key, { key, description: key, category: null, chats: [chat] });
+        else grouped.set(key, { key, description: display, category: cat, chats: [chat] });
       }
       setCommunities(Array.from(grouped.values()));
     } catch (e) { console.error(e); } finally { setIsLoading(false); }
@@ -92,7 +97,7 @@ function CommunitiesContent() {
       <div className="flex-none bg-white/90 dark:bg-zinc-950/90 backdrop-blur-md border-b border-gray-200 dark:border-zinc-800 px-4 py-3 flex items-center justify-between transition-colors">
         <h1 className="text-xl font-bold text-gray-900 dark:text-zinc-50 transition-colors">{t("navCommunity")}</h1>
         <div className="flex items-center gap-2">
-          {/* + general di header tab Communities: selalu form isi description buat Community selanjutnya */}
+          
           <button onClick={() => openPanelForNewCommunity(null)} className="bg-black dark:bg-white text-white dark:text-black p-1.5 rounded-md transition hover:bg-gray-800 dark:hover:bg-gray-200" aria-label="New Community">
             <Plus size={20} weight="bold" />
           </button>
@@ -141,11 +146,11 @@ function CommunitiesContent() {
                       {community.description[0]?.toUpperCase()}
                     </span>
                     <div className="flex-1 min-w-0">
-                      {/* description = judul Community */}
+                      
                       <p className="text-sm font-semibold text-gray-900 dark:text-zinc-100 truncate">{community.description}</p>
                       <p className="text-xs text-gray-500 dark:text-zinc-400 truncate">{community.chats.length} groups • {community.chats[0]?.member_count ?? 0} members</p>
                     </div>
-                    {/* + khusus buat Community ini: description udah default, cuma isi Judul name */}
+                    
                     <button onClick={() => openPanelForGroup(community)} className="w-8 h-8 rounded-full bg-gray-100 dark:bg-zinc-800 flex items-center justify-center text-gray-700 dark:text-zinc-300 hover:bg-gray-200 dark:hover:bg-zinc-700 active:scale-95 transition" aria-label="Add group to this community">
                       <Plus size={16} weight="bold" />
                     </button>
@@ -170,7 +175,7 @@ function CommunitiesContent() {
         onClose={() => setIsPanelOpen(false)}
         category={selectedCategory}
         mode={panelMode}
-        defaultDescription={activeCommunity?.description ?? null}
+        defaultDescription={activeCommunity?.key ?? null}
         onCreated={handleCreated}
       />
     </div>
