@@ -35,7 +35,16 @@ export default function PanelCommunity({ isOpen, onClose, category, mode = "comm
   useEffect(() => {
     if (isOpen) {
       setSelectedCategory(category ?? null);
-      setDescription(isGroupMode ? (defaultDescription ?? "") : "");
+      // defaultDescription itu raw JSON dari kolom description. Parse biar input UI tetap polos.
+      // Data lama polos -> fallback polos.
+      let displayDesc = defaultDescription ?? "";
+      if (isGroupMode && defaultDescription) {
+        try {
+          const parsed = JSON.parse(defaultDescription) as { description?: string };
+          if (parsed && typeof parsed.description === "string") displayDesc = parsed.description;
+        } catch {}
+      }
+      setDescription(isGroupMode ? displayDesc : "");
       setGroupName("");
       setModeratorIds(new Set());
       setMemberIds(new Set());
@@ -54,10 +63,30 @@ export default function PanelCommunity({ isOpen, onClose, category, mode = "comm
 
   if (!isOpen) return null;
 
-  const toggle = (set: Set<string>, id: string, setter: (s: Set<string>) => void) => {
-    const next = new Set(set);
-    if (next.has(id)) next.delete(id); else next.add(id);
-    setter(next);
+  // Invite checklist: Moderator vs Member itu mati satu ketika user pilih salah satu.
+  // Pilih Moderator -> Member-nya mati. Pilih Member -> Moderator-nya mati.
+  const toggleModerator = (id: string) => {
+    const nextMod = new Set(moderatorIds);
+    const nextMem = new Set(memberIds);
+    if (nextMod.has(id)) nextMod.delete(id);
+    else {
+      nextMod.add(id);
+      nextMem.delete(id);
+    }
+    setModeratorIds(nextMod);
+    setMemberIds(nextMem);
+  };
+
+  const toggleMember = (id: string) => {
+    const nextMem = new Set(memberIds);
+    const nextMod = new Set(moderatorIds);
+    if (nextMem.has(id)) nextMem.delete(id);
+    else {
+      nextMem.add(id);
+      nextMod.delete(id);
+    }
+    setMemberIds(nextMem);
+    setModeratorIds(nextMod);
   };
 
   const createOneGroup = async (token: string, name: string, desc: string) => {
@@ -82,14 +111,22 @@ export default function PanelCommunity({ isOpen, onClose, category, mode = "comm
     if (!token) return;
     const desc = description.trim();
     if (!desc) return;
+    // Category cukup di UI, tapi isinya dikirim bareng ke kolom description.
+    // Mirip socials: di UI misah, di DB 1 kolom JSON.
+    // Format yang dikirim: {"description": "...", "category": "neighbors"|"schools"|"corporate"|null}
+    // Kolom description di DO itu TEXT, jadi bisa nampung JSON ini.
     setIsCreating(true);
     try {
       if (isGroupMode) {
         if (!groupName.trim()) return;
-        await createOneGroup(token, groupName.trim(), desc);
+        // Group mode: kirim raw JSON dari community-nya apa adanya, biar grouping tetap nyambung.
+        // desc di input itu display polos, jadi pakai defaultDescription (raw JSON) kalau ada.
+        await createOneGroup(token, groupName.trim(), defaultDescription ?? desc);
       } else {
-        await createOneGroup(token, "Announcement", desc);
-        await createOneGroup(token, "Moderation", desc);
+        // Community mode: bungkus description + category jadi 1 JSON ke kolom description.
+        const descToSend = JSON.stringify({ description: desc, category: selectedCategory ?? null });
+        await createOneGroup(token, "Announcement", descToSend);
+        await createOneGroup(token, "Moderation", descToSend);
       }
       onCreated?.();
       onClose();
@@ -110,7 +147,6 @@ export default function PanelCommunity({ isOpen, onClose, category, mode = "comm
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-5">
-          
           <div>
             <p className="text-xs font-semibold text-gray-500 dark:text-zinc-400 uppercase tracking-wider mb-2">Description</p>
             <input
@@ -124,7 +160,6 @@ export default function PanelCommunity({ isOpen, onClose, category, mode = "comm
             {isGroupMode && <p className="text-xs text-gray-500 dark:text-zinc-400 mt-1">Description is already the default for this community.</p>}
           </div>
 
-          
           {isGroupMode && (
             <div>
               <p className="text-xs font-semibold text-gray-500 dark:text-zinc-400 uppercase tracking-wider mb-2">Group Name</p>
@@ -138,7 +173,6 @@ export default function PanelCommunity({ isOpen, onClose, category, mode = "comm
             </div>
           )}
 
-          
           {!isGroupMode && (
             <div>
               <p className="text-xs font-semibold text-gray-500 dark:text-zinc-400 uppercase tracking-wider mb-2">Category</p>
@@ -153,7 +187,6 @@ export default function PanelCommunity({ isOpen, onClose, category, mode = "comm
             </div>
           )}
 
-          
           <div>
             <p className="text-xs font-semibold text-gray-500 dark:text-zinc-400 uppercase tracking-wider mb-2">Invite Friends</p>
             {mutuals.length === 0 ? (
@@ -170,11 +203,11 @@ export default function PanelCommunity({ isOpen, onClose, category, mode = "comm
                       <p className="text-xs text-gray-500 dark:text-zinc-400 truncate">@{m.username}</p>
                     </div>
                     <label className="flex items-center gap-1.5 text-xs font-medium text-gray-700 dark:text-zinc-300 cursor-pointer">
-                      <input type="checkbox" checked={moderatorIds.has(m.id)} onChange={() => toggle(moderatorIds, m.id, setModeratorIds)} className="w-4 h-4 accent-black dark:accent-white" />
+                      <input type="checkbox" checked={moderatorIds.has(m.id)} onChange={() => toggleModerator(m.id)} className="w-4 h-4 accent-black dark:accent-white" />
                       Moderator
                     </label>
                     <label className="flex items-center gap-1.5 text-xs font-medium text-gray-700 dark:text-zinc-300 cursor-pointer">
-                      <input type="checkbox" checked={memberIds.has(m.id)} onChange={() => toggle(memberIds, m.id, setMemberIds)} className="w-4 h-4 accent-black dark:accent-white" />
+                      <input type="checkbox" checked={memberIds.has(m.id)} onChange={() => toggleMember(m.id)} className="w-4 h-4 accent-black dark:accent-white" />
                       Member
                     </label>
                   </div>
