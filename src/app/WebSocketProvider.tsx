@@ -3,11 +3,9 @@
 import { useEffect, useRef, createContext, useContext, useState, useCallback } from "react";
 
 type Message = { id: string; chat_id: string; user_id: string; content: string; assets: string; created_at: number; };
-// Penyesuaian: format baru dari auth.ts. roomId = /call/@B. callId dipertahanin sebagai alias roomId biar gak jebolin pemakaian lama.
-type IncomingCallData = { callId: string; roomId: string; callerId: string; callerName?: string; callerUsername?: string; callerAvatar?: string | null; chatId: string; callType: "audio" | "video"; kind: "audio" | "video" };
-type CallSignal = { callId: string; roomId: string; type: "CALL_ACCEPTED" | "CALL_ENDED" | "CALL_DECLINED" | "CALL_CANCELLED" | "CALL_MISSED"; at: number } | null;
-// Penyesuaian: ganti SDP P2P (CALL_OFFER/ANSWER/ICE) jadi CALL_ROOM_STATE (SFU).
-type CallRoomState = { roomId: string; members: Array<{ userId: string; sessionId?: string | null; trackName?: string | null; kind?: string | null; joined?: boolean }>; at: number } | null;
+type IncomingCallData = { callId: string; callerId: string; chatId: string; callType: "audio" | "video" };
+type CallSignal = { callId: string; type: "CALL_ACCEPTED" | "CALL_ENDED" | "CALL_DECLINED" | "CALL_CANCELLED" | "CALL_MISSED"; at: number } | null;
+type CallSdpSignal = { callId: string; fromId: string; type: "CALL_OFFER" | "CALL_ANSWER" | "CALL_ICE"; sdp?: any; candidate?: any; at: number } | null;
 
 type WebSocketContextType = {
   onlineUsers: string[];
@@ -17,9 +15,8 @@ type WebSocketContextType = {
   clearIncomingCall: () => void;
   callSignal: CallSignal;
   clearCallSignal: () => void;
-  // Penyesuaian: roomState-nya Meets, versi /call/@B.
-  callRoomState: CallRoomState;
-  clearCallRoomState: () => void;
+  callSdpSignal: CallSdpSignal;
+  clearCallSdpSignal: () => void;
   sendCallSignal: (data: any) => void;
 };
 
@@ -31,8 +28,8 @@ const WebSocketContext = createContext<WebSocketContextType>({
   clearIncomingCall: () => {},
   callSignal: null,
   clearCallSignal: () => {},
-  callRoomState: null,
-  clearCallRoomState: () => {},
+  callSdpSignal: null,
+  clearCallSdpSignal: () => {},
   sendCallSignal: () => {},
 });
 
@@ -44,18 +41,17 @@ export default function WebSocketProvider({ children }: { children: React.ReactN
   const [lastMessage, setLastMessage] = useState<{ chatId: string; message: Message } | null>(null);
   const [incomingCall, setIncomingCall] = useState<IncomingCallData | null>(null);
   const [callSignal, setCallSignal] = useState<CallSignal>(null);
-  const [callRoomState, setCallRoomState] = useState<CallRoomState>(null);
+  const [callSdpSignal, setCallSdpSignal] = useState<CallSdpSignal>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const endedAudioRef = useRef<HTMLAudioElement | null>(null);
   const lastEndedRef = useRef<string>("");
 
   const playEndedSound = useCallback((callId: string) => {
-    const key = callId || "call";
-    if (lastEndedRef.current === key) return;
-    lastEndedRef.current = key;
+    if (lastEndedRef.current === callId) return;
+    lastEndedRef.current = callId;
     setTimeout(() => {
-      if (lastEndedRef.current === key) lastEndedRef.current = "";
+      if (lastEndedRef.current === callId) lastEndedRef.current = "";
     }, 2000);
     if (!endedAudioRef.current) {
       endedAudioRef.current = new Audio('/sound/incoming-missed-call-ended.mp3');
@@ -68,14 +64,19 @@ export default function WebSocketProvider({ children }: { children: React.ReactN
 
   const clearIncomingCall = useCallback(() => setIncomingCall(null), []);
   const clearCallSignal = useCallback(() => setCallSignal(null), []);
-  const clearCallRoomState = useCallback(() => setCallRoomState(null), []);
+  const clearCallSdpSignal = useCallback(() => setCallSdpSignal(null), []);
 
-  // Penyesuaian: kirim langsung CALL_INCOMING / CALL_ACCEPTED / CALL_JOIN / CALL_LEAVE, dll.
-  // BEFORE-nya dibungkus { type: "SIGNAL", signalType } — itu sisa P2P, dibuang.
-  // auth.ts sekarang baca data.type langsung.
   const sendCallSignal = useCallback((data: any) => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ ...data, roomId: data.roomId || data.callId || undefined, callId: data.callId || data.roomId || undefined }));
+      wsRef.current.send(JSON.stringify({
+        type: "SIGNAL",
+        signalType: data.type,
+        callId: data.callId,
+        chatId: data.chatId,
+        fromId: data.fromId,
+        sdp: data.sdp,
+        candidate: data.candidate
+      }));
     }
   }, []);
 
@@ -136,35 +137,24 @@ export default function WebSocketProvider({ children }: { children: React.ReactN
               if (navigator.vibrate) navigator.vibrate(200);
             }
           } else if (data.type === "CALL_INCOMING") {
-            // Penyesuaian: format baru auth.ts: { roomId, fromUserId, toUserId, kind }
-            // Format lama: { callId, callerId, chatId, callType } — tetep dibaca biar gak jebol.
-            const callerId = data.fromUserId || data.callerId || data.fromId || "";
-            const roomId = data.roomId || data.callId || (callerId ? `/call/@${data.callerUsername || callerId}` : "");
-            if (callerId && callerId !== currentUserId) {
-              const kind = data.kind || data.callType || "audio";
-              setIncomingCall({
-                callId: roomId,
-                roomId,
-                callerId,
-                callerName: data.callerName || data.fromName || undefined,
-                callerUsername: data.callerUsername || data.fromUsername || undefined,
-                callerAvatar: data.callerAvatar || data.fromAvatar || null,
-                chatId: data.chatId || "",
-                callType: kind,
-                kind,
-              });
+            if (data.callerId !== currentUserId) {
+              setIncomingCall({ callId: data.callId, callerId: data.callerId, chatId: data.chatId, callType: data.callType || "audio" });
             }
-          } else if (data.type === "CALL_ROOM_STATE") {
-            // Penyesuaian: roomState-nya Meets, versi /call/@B. Dipake MirrorOverlay buat pull track lawan.
-            setCallRoomState({ roomId: data.roomId || data.callId || "", members: data.members || [], at: Date.now() });
+          } else if (data.type === "SIGNAL" && data.signalType) {
+            const t = data.signalType;
+            if (t === "CALL_OFFER" || t === "CALL_ANSWER" || t === "CALL_ICE") {
+              setCallSdpSignal({ callId: data.callId, fromId: data.fromId, type: t, sdp: data.sdp, candidate: data.candidate, at: Date.now() });
+            } else if (t === "CALL_ACCEPTED" || t === "CALL_ENDED" || t === "CALL_DECLINED" || t === "CALL_CANCELLED" || t === "CALL_MISSED") {
+              if (data.callId) playEndedSound(data.callId);
+              setCallSignal({ callId: data.callId, type: t, at: Date.now() });
+              if (t !== "CALL_ACCEPTED") setIncomingCall(null);
+            }
+          } else if (data.type === "CALL_OFFER" || data.type === "CALL_ANSWER" || data.type === "CALL_ICE") {
+            setCallSdpSignal({ callId: data.callId, fromId: data.fromId, type: data.type, sdp: data.sdp, candidate: data.candidate, at: Date.now() });
           } else if (data.type === "CALL_ACCEPTED" || data.type === "CALL_ENDED" || data.type === "CALL_DECLINED" || data.type === "CALL_CANCELLED" || data.type === "CALL_MISSED") {
-            // Penyesuaian: langsung, tanpa bungkus SIGNAL. CALL_OFFER/ANSWER/ICE dibuang (P2P).
-            const roomId = data.roomId || data.callId || "";
-            if (roomId) playEndedSound(roomId);
-            setCallSignal({ callId: roomId, roomId, type: data.type, at: Date.now() });
-            // Accept: jangan hapus incomingCall langsung, biar AcceptOverlay bisa pindah ke MirrorOverlay.
-            // Decline/End/Cancel/Missed: hapus incomingCall.
-            if (data.type !== "CALL_ACCEPTED") setIncomingCall(null);
+            if (data.callId) playEndedSound(data.callId);
+            setCallSignal({ callId: data.callId, type: data.type, at: Date.now() });
+            setIncomingCall(null);
           }
         } catch (err) {
           console.error("WS Error:", err);
@@ -188,7 +178,7 @@ export default function WebSocketProvider({ children }: { children: React.ReactN
   }, [playEndedSound]);
 
   return (
-    <WebSocketContext.Provider value={{ onlineUsers, isWsReady, lastMessage, incomingCall, clearIncomingCall, callSignal, clearCallSignal, callRoomState, clearCallRoomState, sendCallSignal }}>
+    <WebSocketContext.Provider value={{ onlineUsers, isWsReady, lastMessage, incomingCall, clearIncomingCall, callSignal, clearCallSignal, callSdpSignal, clearCallSdpSignal, sendCallSignal }}>
       {children}
     </WebSocketContext.Provider>
   );
