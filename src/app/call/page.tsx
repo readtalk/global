@@ -80,7 +80,7 @@ function CallContent() {
       </button>
 
       <PanelCall isOpen={isPanelOpen} onClose={() => setIsPanelOpen(false)} mutuals={mutuals} isLoading={isLoading} />
-      <IncomingCallOverlay />
+      <CallIncomingMount />
     </div>
   );
 }
