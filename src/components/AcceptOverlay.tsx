@@ -75,6 +75,7 @@ export default function AcceptOverlay({
 
   // Sesudah Accept: B masuk ke MirrorOverlay yang sama, sebagai callee.
   // roomId-nya sama: /call/@B. receiverId-nya A (callerId).
+  // isCallee=true: biar MirrorOverlay gak kirim CALL_INCOMING lagi ke A.
   if (accepted && roomId && callerId) {
     return (
       <MirrorOverlay
@@ -86,6 +87,7 @@ export default function AcceptOverlay({
         avatar={callerAvatar}
         type={kind}
         roomId={roomId}
+        isCallee
       />
     );
   }
