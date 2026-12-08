@@ -1,7 +1,7 @@
 "use client";
 
 import AcceptOverlay from "@/components/AcceptOverlay";
-import { useWebSocket } from "@/context/WebSocketProvider";
+import { useWebSocket } from "@/app/WebSocketProvider";
 
 // Mount global buat B (yang ditelpon).
 // Baca incomingCall dari WebSocketProvider, klo ada -> tampilin AcceptOverlay.
