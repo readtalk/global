@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { DotsThreeVertical, Gear, Phone, PhoneCall } from "@phosphor-icons/react/dist/ssr";
-import IncomingCallOverlay from "@/components/IncomingCallOverlay";
+import AcceptOverlay from "@/components/AcceptOverlay";
 import PanelCall from "@/components/PanelCall";
 import { useLanguage } from "@/context/LanguageContext";
 
