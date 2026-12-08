@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { DotsThreeVertical, Gear, Phone, PhoneCall } from "@phosphor-icons/react/dist/ssr";
-import CallIncomingMount from "@/components/CallIncomingMount";
+import IncomingCallOverlay from "@/components/CallIncomingCallOverlay";
 import PanelCall from "@/components/PanelCall";
 import { useLanguage } from "@/context/LanguageContext";
 
@@ -80,7 +80,7 @@ function CallContent() {
       </button>
 
       <PanelCall isOpen={isPanelOpen} onClose={() => setIsPanelOpen(false)} mutuals={mutuals} isLoading={isLoading} />
-      <CallIncomingMount />
+      <IncomingCalOverlay />
     </div>
   );
 }
