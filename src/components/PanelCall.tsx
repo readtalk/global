@@ -24,16 +24,26 @@ export default function PanelCall({ isOpen, onClose, mutuals, isLoading }: Panel
   const [selectedUser, setSelectedUser] = useState<MutualUser | null>(null);
   const [callType, setCallType] = useState<"audio" | "video">("audio");
   const [isOverlayOpen, setIsOverlayOpen] = useState(false);
+  // Penyesuaian: roomId khusus seseorang. /call/@B, bukan ruangan random.
+  // /@B itu profile, /call/@B itu ruangannya. Biar gak ketabrak.
+  const [roomId, setRoomId] = useState<string | null>(null);
 
   const handleCall = (targetUser: MutualUser, type: "audio" | "video") => {
+    // Penyesuaian: tombol ini milik @username yang dipencet.
+    // Gak langsung masuk ruangan. Bikin roomId-nya dulu: /call/@B.
+    // Ringing-nya (CALL_INCOMING) dikirim dari MirrorOverlay lewat /ws,
+    // overlay yang kebuka ini masih fase nunggu: mirror diri sendiri.
+    // Begitu B Accept, baru berdua masuk ke roomId yang sama ini.
     setSelectedUser(targetUser);
     setCallType(type);
+    setRoomId(`/call/@${targetUser.username}`);
     setIsOverlayOpen(true);
   };
 
   const handleCloseOverlay = () => {
     setIsOverlayOpen(false);
     setSelectedUser(null);
+    setRoomId(null);
   };
 
   if (!isOpen) return null;
@@ -76,7 +86,6 @@ export default function PanelCall({ isOpen, onClose, mutuals, isLoading }: Panel
           )}
         </div>
       </div>
-
       {selectedUser && (
         <MirrorOverlay
           isOpen={isOverlayOpen}
@@ -86,6 +95,7 @@ export default function PanelCall({ isOpen, onClose, mutuals, isLoading }: Panel
           receiverId={selectedUser.id}
           avatar={selectedUser.avatar}
           type={callType}
+          roomId={roomId}
         />
       )}
     </>
