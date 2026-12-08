@@ -1,4 +1,3 @@
-//
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -13,18 +12,6 @@ type MirrorOverlayProps = {
   avatar?: string | null;
   type?: "audio" | "video";
   mutuals?: string[];
-  // Penyesuaian: roomId khusus seseorang, /call/@B dari PanelCall.
-  roomId?: string | null;
-  // Penyesuaian: callee = B (yang ditelpon via AcceptOverlay). Caller = A (yang nelpon via PanelCall).
-  // Callee gak boleh kirim CALL_INCOMING lagi.
-  isCallee?: boolean;
-};
-
-type PeerInfo = {
-  userId: string;
-  sessionId?: string | null;
-  trackName?: string | null;
-  kind?: string | null;
 };
 
 export default function MirrorOverlay({
@@ -36,22 +23,12 @@ export default function MirrorOverlay({
   avatar,
   type = "video",
   mutuals = [],
-  roomId = null,
-  isCallee = false,
 }: MirrorOverlayProps) {
   const [status, setStatus] = useState("connecting...");
   const [elapsed, setElapsed] = useState(0);
   const localRef = useRef<HTMLVideoElement>(null);
   const remoteRef = useRef<HTMLVideoElement>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
-  // Penyesuaian: peer dari CALL_ROOM_STATE (auth.ts), WS, PC, session sendiri.
-  const [peer, setPeer] = useState<PeerInfo | null>(null);
-  const [myUserId, setMyUserId] = useState<string>("");
-  const wsRef = useRef<WebSocket | null>(null);
-  const pcRef = useRef<RTCPeerConnection | null>(null);
-  const mySessionIdRef = useRef<string>("");
-  const myTrackNamesRef = useRef<string[]>([]);
-  const peerPulledRef = useRef<string>("");
 
   const isConnected = status.startsWith("connected");
   const isAudioOnly = type === "audio";
@@ -64,17 +41,6 @@ export default function MirrorOverlay({
   };
 
   const handleClose = () => {
-    // Penyesuaian: kasih tau lawan + keluar dari room.
-    try {
-      if (wsRef.current && wsRef.current.readyState === 1 && roomId) {
-        wsRef.current.send(JSON.stringify({ type: "CALL_LEAVE", roomId }));
-        if (receiverId) wsRef.current.send(JSON.stringify({ type: "CALL_ENDED", toUserId: receiverId, roomId }));
-      }
-    } catch {}
-    try { wsRef.current?.close(); } catch {}
-    wsRef.current = null;
-    setPeer(null);
-    peerPulledRef.current = "";
     localStreamRef.current?.getTracks().forEach((t) => t.stop());
     localStreamRef.current = null;
     if (localRef.current) localRef.current.srcObject = null;
@@ -83,60 +49,6 @@ export default function MirrorOverlay({
     setElapsed(0);
     onClose();
   };
-
-  // Penyesuaian: signaling lewat DATA_DO /ws (auth.ts).
-  // A: kirim CALL_INCOMING ke B (receiverId) + CALL_JOIN ke roomId.
-  // B: denger CALL_INCOMING, pencet Accept -> kirim CALL_ACCEPTED + CALL_JOIN.
-  // Keduanya denger CALL_ROOM_STATE -> tau sessionId + trackName lawan.
-  useEffect(() => {
-    if (!isOpen) return;
-    const session = localStorage.getItem("session");
-    if (!session) return;
-    try {
-      const payload = JSON.parse(atob(session.split(".")[1]));
-      setMyUserId(payload.properties?.id || payload.sub || "");
-    } catch {}
-    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${session}`);
-    wsRef.current = ws;
-    ws.onopen = () => {
-      // Penyesuaian callee: B JANGAN kirim CALL_INCOMING lagi.
-      // B itu yang ditelpon, bukan yang nelpon. B cuma kirim CALL_JOIN abis session jadi.
-      // A (caller) doank yang kirim CALL_INCOMING.
-      if (!isCallee && receiverId && roomId) {
-        ws.send(JSON.stringify({ type: "CALL_INCOMING", toUserId: receiverId, roomId, kind: type }));
-      }
-    };
-    ws.onmessage = (ev) => {
-      try {
-        const data = JSON.parse(ev.data as string);
-        // B Accept: cuma A (caller) yang CALL_JOIN ulang ke room yang sama.
-        // B (callee) skip, soalnya B udah CALL_JOIN abis session-nya jadi.
-        if (!isCallee && data.type === "CALL_ACCEPTED" && roomId) {
-          ws.send(JSON.stringify({ type: "CALL_JOIN", roomId, sessionId: mySessionIdRef.current || null, trackName: myTrackNamesRef.current[0] || null, kind: type }));
-        }
-        // RoomState: cari anggota lain (bukan diri sendiri) -> itu peer-nya.
-        if (data.type === "CALL_ROOM_STATE" && data.roomId === roomId) {
-          const members = (data.members || []) as PeerInfo[];
-          const other = members.find((m) => m.userId !== myUserId && m.userId !== "" && m.sessionId);
-          // Fallback: klo myUserId belum ke-set, ambil member yang sessionId-nya beda sama punya sendiri.
-          const fallback = !other ? members.find((m) => m.sessionId && m.sessionId !== mySessionIdRef.current) : null;
-          const found = other || fallback || null;
-          if (found) setPeer(found);
-        }
-        // B ditolak / ended: tutup.
-        if (data.type === "CALL_DECLINED" || data.type === "CALL_ENDED") {
-          // Jangan auto-close klo ini dari diri sendiri, cuma klo dari lawan.
-          if (data.fromUserId && data.fromUserId !== myUserId) handleClose();
-        }
-      } catch {}
-    };
-    return () => {
-      try { ws.close(); } catch {}
-      wsRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, roomId, receiverId]);
 
   useEffect(() => {
     if (!isConnected) return;
@@ -178,7 +90,6 @@ export default function MirrorOverlay({
           iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }],
           bundlePolicy: "max-bundle",
         });
-        pcRef.current = pc;
 
         const localStream = await navigator.mediaDevices.getUserMedia({
           video: type === "video",
@@ -200,7 +111,6 @@ export default function MirrorOverlay({
         })) as any;
 
         const sessionId = newSessionRes.sessionId;
-        mySessionIdRef.current = sessionId;
         await pc.setRemoteDescription(new RTCSessionDescription(newSessionRes.sessionDescription));
 
         await new Promise((resolve, reject) => {
@@ -215,14 +125,6 @@ export default function MirrorOverlay({
           mid: t.mid,
           trackName: t.sender.track!.id,
         }));
-        myTrackNamesRef.current = trackObjects.map((t) => t.trackName);
-        // Penyesuaian: kasih tau room kalo kita udah join + punya track apa.
-        // Ini yang dibroadcast jadi CALL_ROOM_STATE ke lawan.
-        try {
-          if (wsRef.current && wsRef.current.readyState === 1 && roomId) {
-            wsRef.current.send(JSON.stringify({ type: "CALL_JOIN", roomId, sessionId, trackName: myTrackNamesRef.current[0] || null, kind: type }));
-          }
-        } catch {}
 
         await pc.setLocalDescription(await pc.createOffer());
 
@@ -234,26 +136,13 @@ export default function MirrorOverlay({
 
         await pc.setRemoteDescription(new RTCSessionDescription(newLocalRes.sessionDescription));
 
-        // Penyesuaian remote-mirror:
-        // - Tanpa roomId (mode mirror lama): pull diri sendiri, biar tetep jadi kaca.
-        // - Dengan roomId (/call/@B): JANGAN pull diri sendiri. Tunggu peer dari CALL_ROOM_STATE,
-        //   baru pull track lawan (sessionId + trackName lawan) di effect peer di bawah.
-        //   Biar layar gede-nya keisi video lawan, bukan video sendiri.
-        const remoteTrackObjects = roomId
-          ? []
-          : trackObjects.map((t) => ({
-              location: "remote",
-              sessionId,
-              trackName: t.trackName,
-            }));
+        const remoteTrackObjects = trackObjects.map((t) => ({
+          location: "remote",
+          sessionId,
+          trackName: t.trackName,
+        }));
 
         const expectedTracks = trackObjects.length;
-
-        // Penyesuaian: klo ada roomId, skip pull diri sendiri. Peer pull di effect bawah.
-        if (roomId) {
-          setStatus("connected");
-          return;
-        }
 
         const remoteTracksPromise = new Promise<MediaStreamTrack[]>((resolve) => {
           const tracks: MediaStreamTrack[] = [];
@@ -300,76 +189,6 @@ export default function MirrorOverlay({
       pc?.close();
     };
   }, [isOpen, type]);
-
-  // Penyesuaian: begitu peer ketauan dari CALL_ROOM_STATE, pull track lawan.
-  // Ini yang bikin layar gede-nya keisi video lawan, bukan mirror sendiri.
-  useEffect(() => {
-    if (!isOpen || !peer?.sessionId || !peer?.trackName) return;
-    if (!roomId) return;
-    const key = `${peer.userId}:${peer.sessionId}:${peer.trackName}`;
-    if (peerPulledRef.current === key) return;
-    peerPulledRef.current = key;
-    const pc = pcRef.current;
-    const sessionId = mySessionIdRef.current;
-    if (!pc || !sessionId) return;
-    let cancelledPeer = false;
-    (async () => {
-      try {
-        const session = localStorage.getItem("session");
-        const expected = myTrackNamesRef.current.length || 1;
-        const tracksPromise = new Promise<MediaStreamTrack[]>((resolve) => {
-          const got: MediaStreamTrack[] = [];
-          const prev = pc.ontrack;
-          pc.ontrack = (e) => {
-            got.push(e.track);
-            if (prev) (prev as any)(e);
-            if (got.length >= expected) resolve(got);
-          };
-        });
-        await pc.setLocalDescription(await pc.createOffer());
-        const res = await fetch("/api/call/tracks", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${session}` },
-          body: JSON.stringify({
-            sessionId,
-            roomId,
-            tracks: [{ location: "remote", sessionId: peer.sessionId, trackName: peer.trackName }],
-            sdp: pc.localDescription!.sdp,
-          }),
-        });
-        const data = (await res.json()) as any;
-        const result = data.session || data.result || data;
-        const sd = result.sessionDescription || data.sessionDescription;
-        if (sd) await pc.setRemoteDescription(new RTCSessionDescription(sd));
-        if (data.requiresImmediateRenegotiation || result.requiresImmediateRenegotiation) {
-          const sd2 = result.sessionDescription || data.sessionDescription;
-          if (sd2?.type === "offer") {
-            await pc.setRemoteDescription(new RTCSessionDescription(sd2));
-            await pc.setLocalDescription(await pc.createAnswer());
-            await fetch("/api/call/renegotiate", {
-              method: "POST",
-              headers: { "Content-Type": "application/json", Authorization: `Bearer ${session}` },
-              body: JSON.stringify({ sessionId, sdp: pc.localDescription!.sdp }),
-            });
-          }
-        }
-        const remoteTracks = await tracksPromise;
-        if (cancelledPeer) return;
-        const remoteStream = new MediaStream();
-        remoteTracks.forEach((t) => remoteStream.addTrack(t));
-        if (remoteRef.current) {
-          remoteRef.current.srcObject = remoteStream;
-          remoteRef.current.play().catch(() => {});
-        }
-        setStatus("connected");
-      } catch (e: any) {
-        if (!cancelledPeer) setStatus(`failed: ${e?.message || e}`);
-      }
-    })();
-    return () => {
-      cancelledPeer = true;
-    };
-  }, [isOpen, peer, roomId]);
 
   if (!isOpen) return null;
 
