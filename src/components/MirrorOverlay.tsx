@@ -12,6 +12,15 @@ type MirrorOverlayProps = {
   avatar?: string | null;
   type?: "audio" | "video";
   mutuals?: string[];
+  // Penyesuaian: roomId khusus seseorang, /call/@B dari PanelCall.
+  roomId?: string | null;
+};
+
+type PeerInfo = {
+  userId: string;
+  sessionId?: string | null;
+  trackName?: string | null;
+  kind?: string | null;
 };
 
 export default function MirrorOverlay({
@@ -23,17 +32,25 @@ export default function MirrorOverlay({
   avatar,
   type = "video",
   mutuals = [],
+  roomId = null,
 }: MirrorOverlayProps) {
   const [status, setStatus] = useState("connecting...");
   const [elapsed, setElapsed] = useState(0);
   const localRef = useRef<HTMLVideoElement>(null);
   const remoteRef = useRef<HTMLVideoElement>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
+  // Penyesuaian: peer dari CALL_ROOM_STATE (auth.ts), WS, PC, session sendiri.
+  const [peer, setPeer] = useState<PeerInfo | null>(null);
+  const [myUserId, setMyUserId] = useState<string>("");
+  const wsRef = useRef<WebSocket | null>(null);
+  const pcRef = useRef<RTCPeerConnection | null>(null);
+  const mySessionIdRef = useRef<string>("");
+  const myTrackNamesRef = useRef<string[]>([]);
+  const peerPulledRef = useRef<string>("");
 
   const isConnected = status.startsWith("connected");
   const isAudioOnly = type === "audio";
 
-  // Format elapsed seconds to HH:MM:SS
   const formatTime = (totalSeconds: number) => {
     const h = Math.floor(totalSeconds / 3600);
     const m = Math.floor((totalSeconds % 3600) / 60);
@@ -42,6 +59,17 @@ export default function MirrorOverlay({
   };
 
   const handleClose = () => {
+    // Penyesuaian: kasih tau lawan + keluar dari room.
+    try {
+      if (wsRef.current && wsRef.current.readyState === 1 && roomId) {
+        wsRef.current.send(JSON.stringify({ type: "CALL_LEAVE", roomId }));
+        if (receiverId) wsRef.current.send(JSON.stringify({ type: "CALL_ENDED", toUserId: receiverId, roomId }));
+      }
+    } catch {}
+    try { wsRef.current?.close(); } catch {}
+    wsRef.current = null;
+    setPeer(null);
+    peerPulledRef.current = "";
     localStreamRef.current?.getTracks().forEach((t) => t.stop());
     localStreamRef.current = null;
     if (localRef.current) localRef.current.srcObject = null;
@@ -51,7 +79,57 @@ export default function MirrorOverlay({
     onClose();
   };
 
-  // Run call timer only when connected
+  // Penyesuaian: signaling lewat DATA_DO /ws (auth.ts).
+  // A: kirim CALL_INCOMING ke B (receiverId) + CALL_JOIN ke roomId.
+  // B: denger CALL_INCOMING, pencet Accept -> kirim CALL_ACCEPTED + CALL_JOIN.
+  // Keduanya denger CALL_ROOM_STATE -> tau sessionId + trackName lawan.
+  useEffect(() => {
+    if (!isOpen) return;
+    const session = localStorage.getItem("session");
+    if (!session) return;
+    try {
+      const payload = JSON.parse(atob(session.split(".")[1]));
+      setMyUserId(payload.properties?.id || payload.sub || "");
+    } catch {}
+    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${session}`);
+    wsRef.current = ws;
+    ws.onopen = () => {
+      // A manggil B: ringing dulu, bukan langsung masuk.
+      if (receiverId && roomId) {
+        ws.send(JSON.stringify({ type: "CALL_INCOMING", toUserId: receiverId, roomId, kind: type }));
+      }
+    };
+    ws.onmessage = (ev) => {
+      try {
+        const data = JSON.parse(ev.data as string);
+        // B Accept: A dapet CALL_ACCEPTED, langsung CALL_JOIN ke room yang sama.
+        if (data.type === "CALL_ACCEPTED" && roomId) {
+          ws.send(JSON.stringify({ type: "CALL_JOIN", roomId, sessionId: mySessionIdRef.current || null, trackName: myTrackNamesRef.current[0] || null, kind: type }));
+        }
+        // RoomState: cari anggota lain (bukan diri sendiri) -> itu peer-nya.
+        if (data.type === "CALL_ROOM_STATE" && data.roomId === roomId) {
+          const members = (data.members || []) as PeerInfo[];
+          const other = members.find((m) => m.userId !== myUserId && m.userId !== "" && m.sessionId);
+          // Fallback: klo myUserId belum ke-set, ambil member yang sessionId-nya beda sama punya sendiri.
+          const fallback = !other ? members.find((m) => m.sessionId && m.sessionId !== mySessionIdRef.current) : null;
+          const found = other || fallback || null;
+          if (found) setPeer(found);
+        }
+        // B ditolak / ended: tutup.
+        if (data.type === "CALL_DECLINED" || data.type === "CALL_ENDED") {
+          // Jangan auto-close klo ini dari diri sendiri, cuma klo dari lawan.
+          if (data.fromUserId && data.fromUserId !== myUserId) handleClose();
+        }
+      } catch {}
+    };
+    return () => {
+      try { ws.close(); } catch {}
+      wsRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, roomId, receiverId]);
+
   useEffect(() => {
     if (!isConnected) return;
     const timer = setInterval(() => {
@@ -92,11 +170,13 @@ export default function MirrorOverlay({
           iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }],
           bundlePolicy: "max-bundle",
         });
+        pcRef.current = pc;
 
         const localStream = await navigator.mediaDevices.getUserMedia({
           video: type === "video",
           audio: true,
         });
+
         localStreamRef.current = localStream;
         if (cancelled) return;
         if (localRef.current) localRef.current.srcObject = localStream;
@@ -106,10 +186,13 @@ export default function MirrorOverlay({
           .map((track) => pc.addTransceiver(track, { direction: "sendonly" }));
 
         await pc.setLocalDescription(await pc.createOffer());
+
         const newSessionRes = (await callApi("/api/call/session", {
           sdp: pc.localDescription!.sdp,
         })) as any;
+
         const sessionId = newSessionRes.sessionId;
+        mySessionIdRef.current = sessionId;
         await pc.setRemoteDescription(new RTCSessionDescription(newSessionRes.sessionDescription));
 
         await new Promise((resolve, reject) => {
@@ -124,22 +207,46 @@ export default function MirrorOverlay({
           mid: t.mid,
           trackName: t.sender.track!.id,
         }));
+        myTrackNamesRef.current = trackObjects.map((t) => t.trackName);
+        // Penyesuaian: kasih tau room kalo kita udah join + punya track apa.
+        // Ini yang dibroadcast jadi CALL_ROOM_STATE ke lawan.
+        try {
+          if (wsRef.current && wsRef.current.readyState === 1 && roomId) {
+            wsRef.current.send(JSON.stringify({ type: "CALL_JOIN", roomId, sessionId, trackName: myTrackNamesRef.current[0] || null, kind: type }));
+          }
+        } catch {}
 
         await pc.setLocalDescription(await pc.createOffer());
+
         const newLocalRes = (await callApi("/api/call/tracks", {
           sessionId,
           tracks: trackObjects,
           sdp: pc.localDescription!.sdp,
         })) as any;
+
         await pc.setRemoteDescription(new RTCSessionDescription(newLocalRes.sessionDescription));
 
-        const remoteTrackObjects = trackObjects.map((t) => ({
-          location: "remote",
-          sessionId,
-          trackName: t.trackName,
-        }));
+        // Penyesuaian remote-mirror:
+        // - Tanpa roomId (mode mirror lama): pull diri sendiri, biar tetep jadi kaca.
+        // - Dengan roomId (/call/@B): JANGAN pull diri sendiri. Tunggu peer dari CALL_ROOM_STATE,
+        //   baru pull track lawan (sessionId + trackName lawan) di effect peer di bawah.
+        //   Biar layar gede-nya keisi video lawan, bukan video sendiri.
+        const remoteTrackObjects = roomId
+          ? []
+          : trackObjects.map((t) => ({
+              location: "remote",
+              sessionId,
+              trackName: t.trackName,
+            }));
 
         const expectedTracks = trackObjects.length;
+
+        // Penyesuaian: klo ada roomId, skip pull diri sendiri. Peer pull di effect bawah.
+        if (roomId) {
+          setStatus("connected");
+          return;
+        }
+
         const remoteTracksPromise = new Promise<MediaStreamTrack[]>((resolve) => {
           const tracks: MediaStreamTrack[] = [];
           pc.ontrack = (e) => {
@@ -186,12 +293,81 @@ export default function MirrorOverlay({
     };
   }, [isOpen, type]);
 
+  // Penyesuaian: begitu peer ketauan dari CALL_ROOM_STATE, pull track lawan.
+  // Ini yang bikin layar gede-nya keisi video lawan, bukan mirror sendiri.
+  useEffect(() => {
+    if (!isOpen || !peer?.sessionId || !peer?.trackName) return;
+    if (!roomId) return;
+    const key = `${peer.userId}:${peer.sessionId}:${peer.trackName}`;
+    if (peerPulledRef.current === key) return;
+    peerPulledRef.current = key;
+    const pc = pcRef.current;
+    const sessionId = mySessionIdRef.current;
+    if (!pc || !sessionId) return;
+    let cancelledPeer = false;
+    (async () => {
+      try {
+        const session = localStorage.getItem("session");
+        const expected = myTrackNamesRef.current.length || 1;
+        const tracksPromise = new Promise<MediaStreamTrack[]>((resolve) => {
+          const got: MediaStreamTrack[] = [];
+          const prev = pc.ontrack;
+          pc.ontrack = (e) => {
+            got.push(e.track);
+            if (prev) (prev as any)(e);
+            if (got.length >= expected) resolve(got);
+          };
+        });
+        await pc.setLocalDescription(await pc.createOffer());
+        const res = await fetch("/api/call/tracks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${session}` },
+          body: JSON.stringify({
+            sessionId,
+            roomId,
+            tracks: [{ location: "remote", sessionId: peer.sessionId, trackName: peer.trackName }],
+            sdp: pc.localDescription!.sdp,
+          }),
+        });
+        const data = (await res.json()) as any;
+        const result = data.session || data.result || data;
+        const sd = result.sessionDescription || data.sessionDescription;
+        if (sd) await pc.setRemoteDescription(new RTCSessionDescription(sd));
+        if (data.requiresImmediateRenegotiation || result.requiresImmediateRenegotiation) {
+          const sd2 = result.sessionDescription || data.sessionDescription;
+          if (sd2?.type === "offer") {
+            await pc.setRemoteDescription(new RTCSessionDescription(sd2));
+            await pc.setLocalDescription(await pc.createAnswer());
+            await fetch("/api/call/renegotiate", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${session}` },
+              body: JSON.stringify({ sessionId, sdp: pc.localDescription!.sdp }),
+            });
+          }
+        }
+        const remoteTracks = await tracksPromise;
+        if (cancelledPeer) return;
+        const remoteStream = new MediaStream();
+        remoteTracks.forEach((t) => remoteStream.addTrack(t));
+        if (remoteRef.current) {
+          remoteRef.current.srcObject = remoteStream;
+          remoteRef.current.play().catch(() => {});
+        }
+        setStatus("connected");
+      } catch (e: any) {
+        if (!cancelledPeer) setStatus(`failed: ${e?.message || e}`);
+      }
+    })();
+    return () => {
+      cancelledPeer = true;
+    };
+  }, [isOpen, peer, roomId]);
+
   if (!isOpen) return null;
 
   return (
     <div className="fixed z-[9999] bg-black flex flex-col overflow-hidden inset-0 md:inset-auto md:bottom-4 md:right-4 md:w-[380px] md:h-[560px] md:rounded-2xl md:shadow-2xl md:border md:border-white/20">
       <div className="flex-1 relative min-h-0 bg-black overflow-hidden">
-        {/* Remote echo video - hidden in audio mode but still plays audio */}
         <video
           ref={remoteRef}
           autoPlay
@@ -200,8 +376,6 @@ export default function MirrorOverlay({
             isConnected && !isAudioOnly ? "opacity-100" : "opacity-0"
           }`}
         />
-
-        {/* Local video - big when connecting, small PiP when connected */}
         <video
           ref={localRef}
           autoPlay
@@ -215,8 +389,6 @@ export default function MirrorOverlay({
                 : "absolute inset-0 w-full h-full"
           }`}
         />
-
-        {/* Audio mode - dark screen with avatar and mutuals in center */}
         {isAudioOnly && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-b from-zinc-950 via-black to-zinc-950 px-6">
             {avatar ? (
@@ -231,9 +403,7 @@ export default function MirrorOverlay({
                 {(name || "M")?.charAt(0)?.toUpperCase()}
               </div>
             )}
-            <p className="text-white font-bold text-xl mt-5 text-center leading-tight">
-              {name || "Mirror"}
-            </p>
+            <p className="text-white font-bold text-xl mt-5 text-center leading-tight">{name || "Mirror"}</p>
             {username && <p className="text-white/60 text-sm mt-1">@{username}</p>}
             {mutuals.length > 0 && (
               <p className="text-white/50 text-xs mt-2 text-center">
@@ -241,56 +411,33 @@ export default function MirrorOverlay({
                 {mutuals.length > 2 ? ` +${mutuals.length - 2} more` : ""}
               </p>
             )}
-            <p className="text-white/70 text-xs mt-4 tracking-wide">
-              {isConnected ? formatTime(elapsed) : status}
-            </p>
+            <p className="text-white/70 text-xs mt-4 tracking-wide">{isConnected ? formatTime(elapsed) : status}</p>
             {!isConnected && !status.startsWith("failed") && (
-              <p className="text-white/50 text-xs mt-1">
-                {name ? `Calling ${name}...` : "Calling..."}
-              </p>
+              <p className="text-white/50 text-xs mt-1">{name ? `Calling ${name}...` : "Calling..."}</p>
             )}
           </div>
         )}
-
-        {/* Video mode - connecting overlay */}
         {!isAudioOnly && !isConnected && !status.startsWith("failed") && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/30 pointer-events-none">
-            <p className="text-white font-bold text-lg">
-              {name ? `Calling ${name}...` : "Calling..."}
-            </p>
+            <p className="text-white font-bold text-lg">{name ? `Calling ${name}...` : "Calling..."}</p>
             {username && <p className="text-white/70 text-xs mt-1">@{username}</p>}
             <p className="text-white/70 text-xs mt-1">{status}</p>
           </div>
         )}
-
-        {/* Top bar */}
         <div className="absolute top-0 left-0 right-0 flex items-center justify-between px-4 py-3 bg-gradient-to-b from-black/60 to-transparent z-20">
           <div>
             <p className="font-bold text-white leading-none">{name || "Mirror"}</p>
-            <p className="text-xs text-white/70 mt-1">
-              {isConnected ? formatTime(elapsed) : status}
-            </p>
+            <p className="text-xs text-white/70 mt-1">{isConnected ? formatTime(elapsed) : status}</p>
           </div>
-          <button
-            onClick={handleClose}
-            className="p-2 rounded-full bg-black/40 text-white backdrop-blur"
-          >
+          <button onClick={handleClose} className="p-2 rounded-full bg-black/40 text-white backdrop-blur">
             <X size={20} />
           </button>
         </div>
-
         {status.startsWith("failed") && (
-          <p className="absolute top-16 left-4 right-4 text-center text-red-400 text-xs bg-black/60 rounded-lg py-2 px-3 break-words z-20">
-            {status}
-          </p>
+          <p className="absolute top-16 left-4 right-4 text-center text-red-400 text-xs bg-black/60 rounded-lg py-2 px-3 break-words z-20">{status}</p>
         )}
-
-        {/* Bottom controls */}
         <div className="absolute bottom-0 left-0 right-0 flex justify-center py-5 bg-gradient-to-t from-black/60 to-transparent z-20">
-          <button
-            onClick={handleClose}
-            className="w-14 h-14 rounded-full bg-red-500 text-white flex items-center justify-center active:scale-95 shadow-lg"
-          >
+          <button onClick={handleClose} className="w-14 h-14 rounded-full bg-red-500 text-white flex items-center justify-center active:scale-95 shadow-lg">
             <PhoneDisconnect size={26} weight="fill" />
           </button>
         </div>
