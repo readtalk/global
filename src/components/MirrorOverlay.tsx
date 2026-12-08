@@ -14,6 +14,9 @@ type MirrorOverlayProps = {
   mutuals?: string[];
   // Penyesuaian: roomId khusus seseorang, /call/@B dari PanelCall.
   roomId?: string | null;
+  // Penyesuaian: callee = B (yang ditelpon via AcceptOverlay). Caller = A (yang nelpon via PanelCall).
+  // Callee gak boleh kirim CALL_INCOMING lagi.
+  isCallee?: boolean;
 };
 
 type PeerInfo = {
@@ -33,6 +36,7 @@ export default function MirrorOverlay({
   type = "video",
   mutuals = [],
   roomId = null,
+  isCallee = false,
 }: MirrorOverlayProps) {
   const [status, setStatus] = useState("connecting...");
   const [elapsed, setElapsed] = useState(0);
@@ -95,16 +99,19 @@ export default function MirrorOverlay({
     const ws = new WebSocket(`${proto}//${window.location.host}/ws?token=${session}`);
     wsRef.current = ws;
     ws.onopen = () => {
-      // A manggil B: ringing dulu, bukan langsung masuk.
-      if (receiverId && roomId) {
+      // Penyesuaian callee: B JANGAN kirim CALL_INCOMING lagi.
+      // B itu yang ditelpon, bukan yang nelpon. B cuma kirim CALL_JOIN abis session jadi.
+      // A (caller) doank yang kirim CALL_INCOMING.
+      if (!isCallee && receiverId && roomId) {
         ws.send(JSON.stringify({ type: "CALL_INCOMING", toUserId: receiverId, roomId, kind: type }));
       }
     };
     ws.onmessage = (ev) => {
       try {
         const data = JSON.parse(ev.data as string);
-        // B Accept: A dapet CALL_ACCEPTED, langsung CALL_JOIN ke room yang sama.
-        if (data.type === "CALL_ACCEPTED" && roomId) {
+        // B Accept: cuma A (caller) yang CALL_JOIN ulang ke room yang sama.
+        // B (callee) skip, soalnya B udah CALL_JOIN abis session-nya jadi.
+        if (!isCallee && data.type === "CALL_ACCEPTED" && roomId) {
           ws.send(JSON.stringify({ type: "CALL_JOIN", roomId, sessionId: mySessionIdRef.current || null, trackName: myTrackNamesRef.current[0] || null, kind: type }));
         }
         // RoomState: cari anggota lain (bukan diri sendiri) -> itu peer-nya.
